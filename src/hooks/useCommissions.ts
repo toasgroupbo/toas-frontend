@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/libs/axios'
 import { useAuth } from '@/contexts/AuthContext'
-import type { CommissionsFilters, CommissionsResponse } from '@/types/api/commissions'
+import type { CommissionsFilters, CommissionsResponse, GenerateCommissionsResponse } from '@/types/api/commissions'
 
 const fetchCommissions = async (
   filters: CommissionsFilters,
@@ -53,8 +53,10 @@ export const useCommissions = (filters: CommissionsFilters = {}) => {
   })
 }
 
-const generateCommissions = async (): Promise<void> => {
-  await api.post('/api/commissions')
+const generateCommissions = async (): Promise<GenerateCommissionsResponse> => {
+  const response = await api.post<GenerateCommissionsResponse>('/api/commissions')
+
+  return response.data
 }
 
 export const useGenerateCommissions = () => {

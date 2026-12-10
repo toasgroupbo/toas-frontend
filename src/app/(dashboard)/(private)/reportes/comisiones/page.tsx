@@ -8,7 +8,7 @@ const PageVentas = () => {
     <Grid container spacing={6}>
       <Grid size={{ xs: 12 }}>
         <Typography variant='h4' sx={{ paddingLeft: '20px' }}>
-          Reporte de Comisiones
+          Reporte de Comisiones por Salidas
         </Typography>
         <Typography sx={{ paddingLeft: '20px' }}>
           Visualiza y analiza el <code>reporte de comisiones</code> y ventas.

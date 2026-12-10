@@ -107,6 +107,7 @@ const BusListTable = () => {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [searchQuery, setSearchQuery] = useState('')
+  const [ownerFilter, setOwnerFilter] = useState<string>('all')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [selectedBus, setSelectedBus] = useState<Bus | null>(null)
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false)
@@ -125,6 +126,24 @@ const BusListTable = () => {
       setData(buses)
     }
   }, [buses])
+
+  // Propietarios de la lista actual, para el desplegable
+  const ownerOptions = useMemo(() => {
+    const byId = new Map<string, string>()
+
+    data.forEach(bus => {
+      if (bus.owner?.id) {
+        byId.set(String(bus.owner.id), bus.owner.name)
+      }
+    })
+
+    return Array.from(byId, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [data])
+
+  const filteredData = useMemo(
+    () => (ownerFilter === 'all' ? data : data.filter(bus => String(bus.owner?.id) === ownerFilter)),
+    [data, ownerFilter]
+  )
 
   const handleCrearNuevo = () => {
     router.push('/buses/add')
@@ -410,7 +429,7 @@ const BusListTable = () => {
   )
 
   const table = useReactTable({
-    data: data,
+    data: filteredData,
     columns,
     filterFns: {
       fuzzy: fuzzyFilter
@@ -470,6 +489,24 @@ const BusListTable = () => {
 
         <div className='flex flex-wrap justify-between gap-4 px-6 pb-6'>
           <div className='flex flex-wrap gap-4 items-center'>
+            <CustomTextField
+              select
+              label='Propietario'
+              value={ownerFilter}
+              onChange={e => {
+                setOwnerFilter(e.target.value)
+                setCurrentPage(1)
+              }}
+              className='max-sm:is-full min-w-[180px]'
+            >
+              <MenuItem value='all'>Todos</MenuItem>
+              {ownerOptions.map(option => (
+                <MenuItem key={option.id} value={option.id}>
+                  {option.name}
+                </MenuItem>
+              ))}
+            </CustomTextField>
+
             <DebouncedInput
               value={searchQuery}
               onChange={value => {

@@ -239,9 +239,14 @@ const SellTicketDialog = ({ open, onClose, onSubmit, isLoading = false, preSelec
   }
 
   const handlePriceChange = (seatId: string, newPrice: string) => {
+    // Solo numeros positivos con hasta 2 decimales: el backend rechaza "-40" o "45.555"
+    const cleaned = newPrice.replace(',', '.').replace(/[^0-9.]/g, '')
+    const [whole, ...decimals] = cleaned.split('.')
+    const normalized = decimals.length > 0 ? `${whole}.${decimals.join('').slice(0, 2)}` : whole
+
     setSeatPrices(prev => ({
       ...prev,
-      [seatId]: newPrice
+      [seatId]: normalized
     }))
   }
 
@@ -464,7 +469,8 @@ const SellTicketDialog = ({ open, onClose, onSubmit, isLoading = false, preSelec
                                 size='small'
                               />
                               <CustomTextField
-                                type='number'
+                                type='text'
+                                inputMode='decimal'
                                 value={seatPrices[seatId] || ''}
                                 onChange={e => handlePriceChange(seatId, e.target.value)}
                                 sx={{ width: 130 }}

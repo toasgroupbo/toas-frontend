@@ -39,6 +39,9 @@ interface StepDatosGeneralesProps {
   handleRemoveExteriorImage: () => void
   owners?: Owner[]
   ownersLoading: boolean
+
+  /** Error del servidor para la placa (p. ej. placa repetida). */
+  plaqueError?: string | null
 }
 
 const EQUIPMENT_OPTIONS: { value: BusEquipment; label: string; icon: string }[] = [
@@ -55,6 +58,7 @@ const StepDatosGenerales = ({
   setName,
   plaque,
   setPlaque,
+  plaqueError,
   brand,
   setBrand,
   model,
@@ -113,6 +117,8 @@ const StepDatosGenerales = ({
               value={plaque}
               onChange={e => setPlaque(e.target.value)}
               required
+              error={!!plaqueError}
+              helperText={plaqueError}
               InputProps={{
                 startAdornment: (
                   <InputAdornment position='start'>

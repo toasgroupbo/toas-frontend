@@ -51,19 +51,19 @@ const LoginV1 = ({ mode }: { mode: SystemMode }) => {
   const handleClickShowPassword = () => setIsPasswordShown(show => !show)
 
   const getErrorMessage = (error: any): string => {
-    if (error?.response?.data?.message) {
-      const message = error.response.data.message.toLowerCase()
+    const status = error?.response?.status
+    const rawMessage = error?.response?.data?.message
 
-      if (message.includes('email') || message.includes('correo') || message.includes('not found')) {
-        return 'El correo electrónico no existe o es incorrecto'
-      }
+    // Demasiados intentos desde la misma IP: se puede reintentar al minuto
+    if (status === 429) {
+      return 'Demasiados intentos. Espera un minuto antes de reintentar'
+    }
 
-      if (message.includes('contrasenia') || message.includes('contraseña') || message.includes('password')) {
-        return 'La contraseña es incorrecta'
-      }
+    if (rawMessage) {
+      const message = String(rawMessage).toLowerCase()
 
-      if (message.includes('credenciales')) {
-        return 'Correo o contraseña incorrectos'
+      if (message.includes('too many requests') || message.includes('throttler')) {
+        return 'Demasiados intentos. Espera un minuto antes de reintentar'
       }
 
       if (message.includes('invalid 2fa code')) {
@@ -74,11 +74,17 @@ const LoginV1 = ({ mode }: { mode: SystemMode }) => {
         return 'La verificación expiró. Por favor, inicia sesión nuevamente'
       }
 
-      if (message.includes('too many requests') || message.includes('throttler')) {
-        return 'Demasiados intentos. Espera un minuto antes de reintentar'
+      // El backend responde lo mismo para un email que no existe, un usuario
+      // deshabilitado o una contraseña incorrecta: mostramos un solo mensaje.
+      if (status === 401 || status === 404 || message.includes('credential') || message.includes('credenciales')) {
+        return 'Email o contraseña incorrectos'
       }
 
-      return error.response.data.message
+      return String(rawMessage)
+    }
+
+    if (status === 401 || status === 404) {
+      return 'Email o contraseña incorrectos'
     }
 
     return 'Error al iniciar sesión. Intenta nuevamente.'

@@ -84,6 +84,7 @@ const AssignPassengersDialog = ({
   const [expiresAt, setExpiresAt] = useState<Date | null>(null)
   const [timeRemaining, setTimeRemaining] = useState<number>(0)
   const [isExpired, setIsExpired] = useState(false)
+  const [qrError, setQrError] = useState<string | null>(null)
 
   // Estados para QR
   const [qrImage, setQrImage] = useState<string | null>(null)
@@ -424,6 +425,7 @@ const AssignPassengersDialog = ({
   const handleGenerateQR = async () => {
     if (!ticket?.id) return
 
+    setQrError(null)
     setQrStatus('generating')
 
     try {
@@ -451,10 +453,19 @@ const AssignPassengersDialog = ({
       console.error('Error generating QR:', error)
       setQrStatus('idle')
 
-      // Si el ticket expiró o hay error del servidor, marcar como expirado
-      if (error?.response?.status === 400 || error?.response?.status === 404) {
+      const status = error?.response?.status
+      const message = String(error?.response?.data?.message || '')
+
+      // Solo es expiracion real si el backend lo dice; los demas 400 se pueden reintentar
+      const expired = status === 404 || /expired|cancel/i.test(message)
+
+      if (expired) {
         setIsExpired(true)
+
+        return
       }
+
+      setQrError(message || 'No se pudo generar el QR. Intenta nuevamente.')
     }
   }
 
@@ -565,6 +576,13 @@ const AssignPassengersDialog = ({
 
         <DialogContent>
           <Stack spacing={3}>
+            {/* Error al generar el QR (se puede reintentar) */}
+            {qrError && !isExpired && (
+              <Alert severity='error' icon={<i className='tabler-alert-circle' />} onClose={() => setQrError(null)}>
+                <Typography variant='body2'>{qrError}</Typography>
+              </Alert>
+            )}
+
             {/* Mensaje de expiración */}
             {isExpired && (
               <Alert severity='error' icon={<i className='tabler-alert-circle' />}>

@@ -96,21 +96,22 @@ const updateCashier = async ({ id, data }: { id: number; data: UpdateCashierDto 
   return response.data
 }
 
+// Cambiar de oficina es PUT /api/cashiers/office/:id (no PATCH /api/cashiers/:id/office)
 const updateCashierOffice = async ({ id, officeId }: { id: number; officeId: number }): Promise<void> => {
   const actingAsCompany = localStorage.getItem('acting_as_company')
-  let url = `/api/cashiers/${id}/office`
+  let url = `/api/cashiers/office/${id}`
 
   if (actingAsCompany) {
     try {
       const company = JSON.parse(actingAsCompany)
 
-      url = `/api/cashiers/${id}/office?companyId=${company.id}`
+      url = `/api/cashiers/office/${id}?companyId=${company.id}`
     } catch (error) {
       console.error('Error parsing acting_as_company:', error)
     }
   }
 
-  await api.patch(url, { NewOfficeId: officeId })
+  await api.put(url, { NewOfficeId: officeId })
 }
 
 const deleteCashier = async (id: number): Promise<void> => {

@@ -428,7 +428,7 @@ const TravelRow = ({
             </IconButton>
           </Tooltip>
 
-          <Tooltip title='Ver Imágenes'>
+          <Tooltip title='Ver Bus'>
             <IconButton
               onClick={e => {
                 e.stopPropagation()

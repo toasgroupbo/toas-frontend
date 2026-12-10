@@ -22,6 +22,12 @@ interface TwoFactorResponse {
   message: string
 }
 
+/** Restablecer el 2FA de otro usuario pide la contraseña de quien lo hace, y que tenga su propio 2FA activo. */
+interface ResetTwoFactorRequest {
+  userId: string
+  currentPassword: string
+}
+
 const generate2FA = async (data: GenerateTwoFactorRequest): Promise<GenerateTwoFactorResponse> => {
   const response = await api.post<GenerateTwoFactorResponse>('/api/auth/2fa/generate', data)
 
@@ -40,8 +46,8 @@ const disable2FA = async (data: TwoFactorCodeRequest): Promise<TwoFactorResponse
   return response.data
 }
 
-const reset2FA = async (userId: string): Promise<TwoFactorResponse> => {
-  const response = await api.patch<TwoFactorResponse>(`/api/users/${userId}/2fa/reset`)
+const reset2FA = async ({ userId, currentPassword }: ResetTwoFactorRequest): Promise<TwoFactorResponse> => {
+  const response = await api.patch<TwoFactorResponse>(`/api/users/${userId}/2fa/reset`, { currentPassword })
 
   return response.data
 }

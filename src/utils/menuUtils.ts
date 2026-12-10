@@ -33,7 +33,7 @@ export const filterMenuByRole = (
           'Roles',
           'REPORTES GLOBALES',
           'Reporte de Depósitos',
-          'Reporte de Comisiones',
+          'Reporte de Comisiones por Salidas',
           'Reporte de Usuarios',
           'Usuarios de Aplicación',
           'CONFIGURACIÓN',
@@ -62,7 +62,7 @@ export const filterMenuByRole = (
           'Roles',
           'REPORTES GLOBALES',
           'Reporte de Depósitos',
-          'Reporte de Comisiones',
+          'Reporte de Comisiones por Salidas',
           'Reporte de Usuarios',
           'Usuarios de Aplicación'
         ]
@@ -97,7 +97,7 @@ export const filterMenuByRole = (
       if (userRole === 'ADMIN_EMPRESA' || userRole === 'COMPANY_ADMIN') {
         const empresaMenus = [
           'GESTIÓN DE EMPRESA',
-          'Reporte de Comisiones',
+          'Reporte de Comisiones por Salidas',
           'Buses',
           'Rutas',
           'Dueños',
@@ -172,7 +172,12 @@ export const filterMenuByRole = (
         }
       }
 
-      const reportLabels = ['Reporte de Depósitos', 'Reporte de Comisiones', 'Reporte de Usuarios', 'REPORTES GLOBALES']
+      const reportLabels = [
+        'Reporte de Depósitos',
+        'Reporte de Comisiones por Salidas',
+        'Reporte de Usuarios',
+        'REPORTES GLOBALES'
+      ]
 
       if (reportLabels.includes(item.label) || item.label?.startsWith('Reporte')) {
         return false

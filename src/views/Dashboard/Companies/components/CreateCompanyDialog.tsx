@@ -23,7 +23,11 @@ import CustomTextField from '@core/components/mui/TextField'
 import type { CreateCompanyDto } from '@/types/api/company'
 
 import { useUploadImage } from '@/hooks/useUploadImage'
-import { createCompanySchema, type CreateCompanyFormData } from '@/schemas/companySchemas'
+import {
+  createCompanySchema,
+  type CreateCompanyFormData,
+  type CreateCompanyFormInput
+} from '@/schemas/companySchemas'
 
 import {
   BANCOS_OPTIONS,
@@ -54,7 +58,7 @@ const CreateCompanyDialog = ({ open, onClose, onSubmit, isLoading }: CreateCompa
     reset,
     setValue,
     formState: { errors }
-  } = useForm<CreateCompanyFormData>({
+  } = useForm<CreateCompanyFormInput, any, CreateCompanyFormData>({
     resolver: zodResolver(createCompanySchema),
     defaultValues: {
       name: '',

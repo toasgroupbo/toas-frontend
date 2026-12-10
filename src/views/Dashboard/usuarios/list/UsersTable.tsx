@@ -273,16 +273,33 @@ const UsersTable = () => {
     setReset2FADialogOpen(true)
   }
 
-  const handleReset2FAConfirm = async () => {
+  const handleReset2FAConfirm = async (currentPassword: string) => {
     if (!selectedUser) return
 
+    setPasswordError(null)
+
     try {
-      await reset2FAMutation.mutateAsync(selectedUser.id)
+      await reset2FAMutation.mutateAsync({ userId: selectedUser.id, currentPassword })
       setReset2FADialogOpen(false)
       setSelectedUser(null)
       showSuccess(`Verificación en dos pasos restablecida para ${selectedUser.fullName}`)
     } catch (error: any) {
       console.error('Error al restablecer 2FA:', error)
+
+      if (error?.response?.status === 403 && error?.response?.data?.error === 'TWO_FACTOR_REQUIRED') {
+        setReset2FADialogOpen(false)
+        setSelectedUser(null)
+        showError('Para esta acción, primero activa la verificación en dos pasos desde tu perfil')
+
+        return
+      }
+
+      if (error?.response?.status === 400 && error?.response?.data?.error === 'INVALID_PASSWORD') {
+        setPasswordError('La contraseña no es correcta')
+
+        return
+      }
+
       showError(error?.response?.data?.message || 'Error al restablecer verificación en dos pasos')
     }
   }
@@ -633,11 +650,13 @@ const UsersTable = () => {
         onClose={() => {
           setReset2FADialogOpen(false)
           setSelectedUser(null)
+          setPasswordError(null)
         }}
         onConfirm={handleReset2FAConfirm}
         isLoading={reset2FAMutation.isPending}
         userName={selectedUser?.fullName || null}
         userEmail={selectedUser?.email}
+        error={passwordError}
       />
 
       <PasswordConfirmDialog

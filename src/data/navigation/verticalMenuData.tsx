@@ -49,7 +49,7 @@ const verticalMenuData = (): VerticalMenuDataType[] => [
     href: '/reportes/depositos'
   },
   {
-    label: 'Reporte de Comisiones',
+    label: 'Reporte de Comisiones por Salidas',
     icon: 'tabler-chart-line',
     href: '/reportes/comisiones'
   },

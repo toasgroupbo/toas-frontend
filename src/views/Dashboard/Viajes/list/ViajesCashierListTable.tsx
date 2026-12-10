@@ -259,10 +259,14 @@ const ViajesCashierListTable = () => {
         'Invalid departure time': 'La fecha y hora de salida no es válida.',
         'Invalid arrival time': 'La fecha y hora de llegada no es válida.',
         'Arrival time must be after departure time': 'La hora de llegada debe ser posterior a la hora de salida.',
+        'The arrival time must be after the departure time':
+          'La hora de llegada debe ser posterior a la hora de salida.',
+        'Route not found or disabled': 'La ruta seleccionada no existe o no pertenece a tu empresa.',
         Unauthorized: 'No tienes permiso para crear viajes.',
         Forbidden: 'Acceso denegado.',
         'The bus already has a travel scheduled that overlaps with the selected departure or arrival time':
-          'El bus ya tiene un viaje para este horario. Por favor, seleccione otro horario o bus.'
+          'Este bus ya tiene un viaje en ese horario. Elige otro bus u otro horario. Un bus queda ocupado hasta su ' +
+          'hora de llegada, aunque el viaje ya esté cerrado.'
       }
 
       const translatedMessage = errorMessages[errorMessage] || `Error al crear el viaje: ${errorMessage}`
@@ -308,6 +312,14 @@ const ViajesCashierListTable = () => {
       handleCloseCancelDialog()
     } catch (error: any) {
       console.error('Error al cancelar viaje:', error)
+
+      // El backend manda su propio texto; para la contraseña usamos uno nuestro
+      if (error?.response?.data?.error === 'INVALID_PASSWORD') {
+        showError('La contraseña no es correcta')
+
+        return
+      }
+
       showError(error?.response?.data?.message || 'Error al cancelar el viaje')
     }
   }

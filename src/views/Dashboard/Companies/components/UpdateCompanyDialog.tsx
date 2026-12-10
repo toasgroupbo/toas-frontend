@@ -22,7 +22,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import CustomTextField from '@core/components/mui/TextField'
 import { useUploadImage } from '@/hooks/useUploadImage'
 import { useReset2FA } from '@/hooks/useTwoFactor'
-import { updateCompanySchema, type UpdateCompanyFormData } from '@/schemas/companySchemas'
+import {
+  updateCompanySchema,
+  type UpdateCompanyFormData,
+  type UpdateCompanyFormInput
+} from '@/schemas/companySchemas'
 import { api } from '@/libs/axios'
 import { useSnackbar } from '@/contexts/SnackbarContext'
 import Reset2FADialog from '@/components/dialogs/Reset2FADialog'
@@ -52,6 +56,7 @@ const UpdateCompanyDialog = ({ open, onClose, onSubmit, isLoading, company }: Up
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [reset2FADialogOpen, setReset2FADialogOpen] = useState(false)
   const [isAdminTwoFactorEnabled, setIsAdminTwoFactorEnabled] = useState(false)
+  const [reset2FAPasswordError, setReset2FAPasswordError] = useState<string | null>(null)
 
   const queryClient = useQueryClient()
   const uploadImageMutation = useUploadImage()
@@ -65,7 +70,7 @@ const UpdateCompanyDialog = ({ open, onClose, onSubmit, isLoading, company }: Up
     reset,
     setValue,
     formState: { errors }
-  } = useForm<UpdateCompanyFormData>({
+  } = useForm<UpdateCompanyFormInput, any, UpdateCompanyFormData>({
     resolver: zodResolver(updateCompanySchema),
     defaultValues: {
       name: '',
@@ -132,7 +137,7 @@ const UpdateCompanyDialog = ({ open, onClose, onSubmit, isLoading, company }: Up
     }
   }, [open, company, reset])
 
-  const handleReset2FA = async () => {
+  const handleReset2FA = async (currentPassword: string) => {
     const admin = company?.users[0]
 
     if (!admin?.id) {
@@ -141,12 +146,27 @@ const UpdateCompanyDialog = ({ open, onClose, onSubmit, isLoading, company }: Up
       return
     }
 
+    setReset2FAPasswordError(null)
+
     try {
-      await reset2FAMutation.mutateAsync(admin.id)
+      await reset2FAMutation.mutateAsync({ userId: admin.id, currentPassword })
       setIsAdminTwoFactorEnabled(false)
       setReset2FADialogOpen(false)
       showSuccess(`Verificación en dos pasos restablecida para ${admin.fullName}`)
     } catch (error: any) {
+      if (error?.response?.status === 403 && error?.response?.data?.error === 'TWO_FACTOR_REQUIRED') {
+        setReset2FADialogOpen(false)
+        showError('Para esta acción, primero activa la verificación en dos pasos desde tu perfil')
+
+        return
+      }
+
+      if (error?.response?.status === 400 && error?.response?.data?.error === 'INVALID_PASSWORD') {
+        setReset2FAPasswordError('La contraseña no es correcta')
+
+        return
+      }
+
       showError(error?.response?.data?.message || 'Error al restablecer verificación en dos pasos')
     }
   }
@@ -884,11 +904,15 @@ const UpdateCompanyDialog = ({ open, onClose, onSubmit, isLoading, company }: Up
       </form>
       <Reset2FADialog
         open={reset2FADialogOpen}
-        onClose={() => setReset2FADialogOpen(false)}
+        onClose={() => {
+          setReset2FADialogOpen(false)
+          setReset2FAPasswordError(null)
+        }}
         onConfirm={handleReset2FA}
         isLoading={reset2FAMutation.isPending}
         userName={company?.users[0]?.fullName || null}
         userEmail={company?.users[0]?.email}
+        error={reset2FAPasswordError}
       />
     </Dialog>
   )

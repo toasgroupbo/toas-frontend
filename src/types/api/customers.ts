@@ -3,11 +3,11 @@ export interface Customer {
   email: string
   name: string
   ci: string | null
-  phone: string | null
   is_verified: boolean
-  provider: 'google' | 'email' | string
-  idProvider: string | null
   birthDate: string | null
+
+  /** Fecha de registro del cliente. Es la que filtran startDate / endDate. */
+  createdAt: string
   ticketsBought: number
   availableBalance: number
 }

@@ -119,6 +119,16 @@ const VentasTable = () => {
   }, [endDateInput])
 
   const generateMutation = useGenerateCommissions()
+  const [generateMessage, setGenerateMessage] = useState<string | null>(null)
+
+  // El aviso de "Generar comisiones" se borra solo a los 4 segundos
+  useEffect(() => {
+    if (!generateMessage) return
+
+    const timeout = setTimeout(() => setGenerateMessage(null), 4000)
+
+    return () => clearTimeout(timeout)
+  }, [generateMessage])
 
   const queryParams = useMemo(
     () => ({
@@ -180,9 +190,12 @@ const VentasTable = () => {
               ? row.original.travel.company.logo
               : `${process.env.NEXT_PUBLIC_API_URL}${row.original.travel.company.logo}`
 
+            // company_name es el nombre que tenia la empresa al generarse la comision
+            const companyName = row.original.company_name || row.original.travel.company.name
+
             return (
-              <Avatar src={logoUrl} alt={row.original.travel.company.name} sx={{ width: 38, height: 38 }}>
-                {row.original.travel.company.name.charAt(0)}
+              <Avatar src={logoUrl} alt={companyName} sx={{ width: 38, height: 38 }}>
+                {companyName.charAt(0)}
               </Avatar>
             )
           },
@@ -193,7 +206,7 @@ const VentasTable = () => {
           header: 'EMPRESA',
           cell: ({ row }) => (
             <Typography fontWeight={500} color='text.primary'>
-              {row.original.travel.company.name}
+              {row.original.company_name || row.original.travel.company.name}
             </Typography>
           ),
           meta: { align: 'left' }
@@ -293,7 +306,7 @@ const VentasTable = () => {
       <Card>
         <div className='flex flex-wrap justify-between gap-4 p-6'>
           <div className='flex flex-col gap-2'>
-            <Typography variant='h5'>Reporte de Comisiones</Typography>
+            <Typography variant='h5'>Reporte de Comisiones por Salidas</Typography>
             <Typography variant='body2' color='text.secondary'>
               Visualiza y analiza el{' '}
               <Typography component='span' color='primary' variant='body2'>
@@ -303,6 +316,12 @@ const VentasTable = () => {
             </Typography>
           </div>
         </div>
+
+        {generateMessage && (
+          <Alert severity='info' className='mx-6 mb-4' onClose={() => setGenerateMessage(null)}>
+            {generateMessage}
+          </Alert>
+        )}
 
         <div className='flex flex-wrap gap-4 px-6 pb-4 items-center justify-between'>
           <div className='flex flex-wrap gap-4 items-center'>
@@ -354,7 +373,20 @@ const VentasTable = () => {
                     <i className='tabler-refresh' />
                   )
                 }
-                onClick={() => generateMutation.mutate()}
+                onClick={() =>
+                  generateMutation.mutate(undefined, {
+                    onSuccess: result => {
+                      setGenerateMessage(
+                        result.created > 0
+                          ? `Se ${result.created === 1 ? 'generó' : 'generaron'} ${result.created} ${
+                              result.created === 1 ? 'comisión' : 'comisiones'
+                            }`
+                          : 'No hay viajes nuevos para generar'
+                      )
+                    },
+                    onError: () => setGenerateMessage('No se pudieron generar las comisiones')
+                  })
+                }
                 disabled={generateMutation.isPending}
               >
                 Generar comisiones

@@ -96,6 +96,7 @@ const OwnersTable = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [reset2FADialogOpen, setReset2FADialogOpen] = useState(false)
   const [selectedOwner, setSelectedOwner] = useState<Owner | null>(null)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
 
   const enabledParam: boolean | 'all' = enabledFilter === 'all' ? 'all' : enabledFilter === 'true'
 
@@ -213,20 +214,37 @@ const OwnersTable = () => {
     setReset2FADialogOpen(true)
   }
 
-  const handleReset2FAConfirm = async () => {
+  const handleReset2FAConfirm = async (currentPassword: string) => {
     if (!selectedOwner) return
 
     const user = selectedOwner.users?.[0]
 
     if (!user) return
 
+    setPasswordError(null)
+
     try {
-      await reset2FAMutation.mutateAsync(String(user.id))
+      await reset2FAMutation.mutateAsync({ userId: String(user.id), currentPassword })
       setReset2FADialogOpen(false)
       setSelectedOwner(null)
       showSuccess(`Verificación en dos pasos restablecida para ${selectedOwner.name}`)
     } catch (error: any) {
       console.error('Error al restablecer 2FA:', error)
+
+      if (error?.response?.status === 403 && error?.response?.data?.error === 'TWO_FACTOR_REQUIRED') {
+        setReset2FADialogOpen(false)
+        setSelectedOwner(null)
+        showError('Para esta acción, primero activa la verificación en dos pasos desde tu perfil')
+
+        return
+      }
+
+      if (error?.response?.status === 400 && error?.response?.data?.error === 'INVALID_PASSWORD') {
+        setPasswordError('La contraseña no es correcta')
+
+        return
+      }
+
       showError(error?.response?.data?.message || 'Error al restablecer verificación en dos pasos')
     }
   }
@@ -582,11 +600,13 @@ const OwnersTable = () => {
         onClose={() => {
           setReset2FADialogOpen(false)
           setSelectedOwner(null)
+          setPasswordError(null)
         }}
         onConfirm={handleReset2FAConfirm}
         isLoading={reset2FAMutation.isPending}
         userName={selectedOwner?.name || null}
         userEmail={selectedOwner?.users?.[0]?.email}
+        error={passwordError}
       />
     </Box>
   )

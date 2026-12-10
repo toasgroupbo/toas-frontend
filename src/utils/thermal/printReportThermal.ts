@@ -18,12 +18,16 @@ const formatDate = (dateString: string): string => {
 const formatTime = (dateString: string): string => {
   const date = new Date(dateString)
 
-  return date.toLocaleTimeString('es-BO', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'America/La_Paz'
-  })
+  // Formato de 12 horas: "11:00 p.m."
+  return date
+    .toLocaleTimeString('es-BO', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'America/La_Paz'
+    })
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s*([ap])\.?\s*m\.?$/i, ' $1.m.')
 }
 
 interface StaffMember {
@@ -74,7 +78,6 @@ export const buildTravelReportThermalData = ({
   const destinationOffice = travel.route?.officeDestination?.name || ''
   const departureDate = travel.departure_time ? formatDate(travel.departure_time) : 'N/A'
   const departureTime = travel.departure_time ? formatTime(travel.departure_time) : 'N/A'
-  const arrivalTime = travel.arrival_time ? formatTime(travel.arrival_time) : 'N/A'
   const lane = travel.lane || '-'
 
   const busName = travel.bus?.name || 'N/A'
@@ -139,9 +142,9 @@ export const buildTravelReportThermalData = ({
   // Date, Time, Lane in columns
   builder
     .bold()
-    .tableRow(['FECHA', 'SALIDA', 'LLEGADA'], [16, 16, 16])
+    .tableRow(['FECHA', 'SALIDA'], [16, 16])
     .bold(false)
-    .tableRow([departureDate, departureTime, arrivalTime], [16, 16, 16])
+    .tableRow([departureDate, departureTime], [16, 16])
     .twoColumns('CARRIL:', String(lane))
     .separator('-')
 

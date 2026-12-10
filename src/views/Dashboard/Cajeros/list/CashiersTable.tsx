@@ -112,6 +112,7 @@ const CashiersTable = () => {
   const [pageSize, setPageSize] = useState(10)
   const [searchQuery, setSearchQuery] = useState('')
   const [enabledFilter, setEnabledFilter] = useState<string>('true')
+  const [officeFilter, setOfficeFilter] = useState<string>('all')
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
@@ -137,6 +138,24 @@ const CashiersTable = () => {
   const { canCreate, canUpdate, canDelete } = usePermissions().getCRUDPermissions('CASHIER')
 
   const data = cashiers || []
+
+  // Oficinas de la lista actual, para el desplegable
+  const officeOptions = useMemo(() => {
+    const byId = new Map<string, string>()
+
+    data.forEach(cashier => {
+      if (cashier.office?.id) {
+        byId.set(String(cashier.office.id), cashier.office.name)
+      }
+    })
+
+    return Array.from(byId, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [data])
+
+  const filteredData = useMemo(
+    () => (officeFilter === 'all' ? data : data.filter(cashier => String(cashier.office?.id) === officeFilter)),
+    [data, officeFilter]
+  )
 
   const handleCreateCashier = async (data: CreateCashierDto | UpdateCashierDto, officeId: number) => {
     try {
@@ -254,16 +273,33 @@ const CashiersTable = () => {
     setReset2FADialogOpen(true)
   }
 
-  const handleReset2FAConfirm = async () => {
+  const handleReset2FAConfirm = async (currentPassword: string) => {
     if (!selectedCashier) return
 
+    setPasswordError(null)
+
     try {
-      await reset2FAMutation.mutateAsync(String(selectedCashier.id))
+      await reset2FAMutation.mutateAsync({ userId: String(selectedCashier.id), currentPassword })
       setReset2FADialogOpen(false)
       setSelectedCashier(null)
       showSuccess(`Verificación en dos pasos restablecida para ${selectedCashier.fullName}`)
     } catch (error: any) {
       console.error('Error al restablecer 2FA:', error)
+
+      if (error?.response?.status === 403 && error?.response?.data?.error === 'TWO_FACTOR_REQUIRED') {
+        setReset2FADialogOpen(false)
+        setSelectedCashier(null)
+        showError('Para esta acción, primero activa la verificación en dos pasos desde tu perfil')
+
+        return
+      }
+
+      if (error?.response?.status === 400 && error?.response?.data?.error === 'INVALID_PASSWORD') {
+        setPasswordError('La contraseña no es correcta')
+
+        return
+      }
+
       showError(error?.response?.data?.message || 'Error al restablecer verificación en dos pasos')
     }
   }
@@ -417,7 +453,7 @@ const CashiersTable = () => {
   )
 
   const table = useReactTable({
-    data: data,
+    data: filteredData,
     columns,
     filterFns: {
       fuzzy: fuzzyFilter
@@ -498,6 +534,24 @@ const CashiersTable = () => {
             >
               <MenuItem value='true'>Habilitados</MenuItem>
               <MenuItem value='false'>Deshabilitados</MenuItem>
+            </CustomTextField>
+            <CustomTextField
+              select
+              label='Oficina'
+              value={officeFilter}
+              onChange={e => {
+                setOfficeFilter(e.target.value)
+                setCurrentPage(1)
+              }}
+              className='min-w-[180px]'
+              size='small'
+            >
+              <MenuItem value='all'>Todas</MenuItem>
+              {officeOptions.map(option => (
+                <MenuItem key={option.id} value={option.id}>
+                  {option.name}
+                </MenuItem>
+              ))}
             </CustomTextField>
           </div>
 
@@ -643,11 +697,13 @@ const CashiersTable = () => {
         onClose={() => {
           setReset2FADialogOpen(false)
           setSelectedCashier(null)
+          setPasswordError(null)
         }}
         onConfirm={handleReset2FAConfirm}
         isLoading={reset2FAMutation.isPending}
         userName={selectedCashier?.fullName || null}
         userEmail={selectedCashier?.email}
+        error={passwordError}
       />
 
       <PasswordConfirmDialog

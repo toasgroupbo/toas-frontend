@@ -16,12 +16,16 @@ const formatDate = (dateString: string): string => {
 const formatTime = (dateString: string): string => {
   const date = new Date(dateString)
 
-  return date.toLocaleTimeString('es-BO', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'America/La_Paz'
-  })
+  // Formato de 12 horas: "11:00 p.m."
+  return date
+    .toLocaleTimeString('es-BO', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'America/La_Paz'
+    })
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s*([ap])\.?\s*m\.?$/i, ' $1.m.')
 }
 
 interface StaffMember {
@@ -62,7 +66,6 @@ export const generateTravelReportHTML = ({ travel, tickets = [], companyName, ca
   const destinationOffice = travel.route?.officeDestination?.name || ''
   const departureDate = travel.departure_time ? formatDate(travel.departure_time) : 'N/A'
   const departureTime = travel.departure_time ? formatTime(travel.departure_time) : 'N/A'
-  const arrivalTime = travel.arrival_time ? formatTime(travel.arrival_time) : 'N/A'
   const lane = travel.lane || '-'
 
   const busName = travel.bus?.name || 'N/A'
@@ -430,10 +433,6 @@ export const generateTravelReportHTML = ({ travel, tickets = [], companyName, ca
           <div class="departure-item">
             <div class="departure-label">SALIDA</div>
             <div class="departure-value">${departureTime}</div>
-          </div>
-          <div class="departure-item">
-            <div class="departure-label">LLEGADA</div>
-            <div class="departure-value">${arrivalTime}</div>
           </div>
           <div class="departure-item">
             <div class="departure-label">CARRIL</div>

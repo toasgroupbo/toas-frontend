@@ -235,20 +235,26 @@ const ClientsTable = () => {
           </Typography>
         )
       }),
-      columnHelper.accessor('phone', {
-        header: 'Teléfono',
-        cell: ({ row }) => (
-          <Typography variant='body2' color='text.secondary'>
-            {row.original.phone || '-'}
-          </Typography>
-        )
-      }),
       columnHelper.accessor('birthDate', {
         header: 'Fecha de Nacimiento',
         cell: ({ row }) => (
           <Typography variant='body2' color='text.secondary'>
             {row.original.birthDate
               ? new Date(row.original.birthDate).toLocaleDateString('es-ES', {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric'
+                })
+              : '-'}
+          </Typography>
+        )
+      }),
+      columnHelper.accessor('createdAt', {
+        header: 'Fecha Creación',
+        cell: ({ row }) => (
+          <Typography variant='body2' color='text.secondary'>
+            {row.original.createdAt
+              ? new Date(row.original.createdAt).toLocaleDateString('es-ES', {
                   year: 'numeric',
                   month: 'short',
                   day: 'numeric'
@@ -439,7 +445,7 @@ const ClientsTable = () => {
 
             <CustomTextField
               type='date'
-              label='Fecha Inicio'
+              label='Fecha Inicio Creación'
               value={startDateInput}
               onChange={e => setStartDateInput(e.target.value)}
               InputLabelProps={{ shrink: true }}
@@ -448,7 +454,7 @@ const ClientsTable = () => {
 
             <CustomTextField
               type='date'
-              label='Fecha Fin'
+              label='Fecha Fin Creación'
               value={endDateInput}
               onChange={e => setEndDateInput(e.target.value)}
               InputLabelProps={{ shrink: true }}

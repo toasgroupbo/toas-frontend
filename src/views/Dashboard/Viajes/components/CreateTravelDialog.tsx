@@ -491,7 +491,12 @@ const CreateTravelDialog = ({ open, onClose, onSubmit, isLoading = false, isCash
                 name='arrival_time'
                 control={control}
                 rules={{
-                  required: 'La fecha y hora de llegada es requerida'
+                  required: 'La fecha y hora de llegada es requerida',
+                  validate: (value, formValues) =>
+                    !value ||
+                    !formValues.departure_time ||
+                    new Date(value) > new Date(formValues.departure_time) ||
+                    'La llegada tiene que ser posterior a la salida'
                 }}
                 render={({ field }) => (
                   <CustomTextField
@@ -501,9 +506,10 @@ const CreateTravelDialog = ({ open, onClose, onSubmit, isLoading = false, isCash
                     label='Fecha y Hora de Llegada'
                     error={!!errors.arrival_time}
                     helperText={
-                      selectedRoute?.travel_hours
+                      errors.arrival_time?.message ||
+                      (selectedRoute?.travel_hours
                         ? `(${selectedRoute.travel_hours} hora${selectedRoute.travel_hours > 1 ? 's' : ''} de viaje)`
-                        : 'Seleccione una ruta y hora de salida'
+                        : 'Seleccione una ruta y hora de salida')
                     }
                     disabled
                     InputLabelProps={{

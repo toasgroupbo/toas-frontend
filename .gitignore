@@ -37,3 +37,5 @@ yarn-error.log*
 next-env.d.ts
 
 
+# documentacion que manda el backend (no se sube)
+src/docs/md-back/

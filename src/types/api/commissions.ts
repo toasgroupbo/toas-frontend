@@ -66,6 +66,9 @@ export interface CommissionTravel {
 
 export interface Commission {
   id: number
+
+  /** Nombre que tenia la empresa cuando se genero la comision (no cambia si la empresa se renombra). */
+  company_name: string
   commission_company: string
   tickets_app_count: number
   commission_app_total: string
@@ -88,6 +91,12 @@ export interface UpdateCommissionPayload {
   paid: string
   voucherUrl?: string
   paidAt?: string
+}
+
+/** Respuesta de POST /api/commissions. */
+export interface GenerateCommissionsResponse {
+  created: number
+  skipped: number
 }
 
 export interface CommissionsTotals {

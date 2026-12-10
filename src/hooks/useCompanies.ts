@@ -29,40 +29,10 @@ const createCompany = async (data: CreateCompanyDto): Promise<Company> => {
   return response.data
 }
 
-const updateCompany = async ({
-  id,
-  data
-}: {
-  id: string
-  data: {
-    name: string
-    logo: string
-    commission_app: number
-    commission_company: number
-    hours_before_closing: number
-  }
-}): Promise<Company> => {
+const updateCompany = async ({ id, data }: { id: string; data: UpdateCompanyDto }): Promise<Company> => {
   const response = await api.patch<Company>(`/api/company/${id}`, data)
 
   return response.data
-}
-
-const updateBankAccount = async ({
-  bankAccountId,
-  data
-}: {
-  bankAccountId: string
-  data: {
-    bankCode: string
-    account: string
-    titularName: string
-    branchOfficeId: number
-    documentNumber: string
-    documentType: string
-    documentExtension: string
-  }
-}): Promise<void> => {
-  await api.patch(`/api/bank-accounts/${bankAccountId}`, data)
 }
 
 const deleteCompany = async (id: string): Promise<void> => {
@@ -108,13 +78,14 @@ export const useUpdateCompany = () => {
   return useMutation({
     mutationFn: async ({
       companyId,
-      bankAccountId,
       companyData,
       bankAccountData,
       originalBankAccount
     }: {
       companyId: string
-      bankAccountId: string
+
+      /** Ya no se usa: la cuenta se edita junto con la empresa. Se mantiene para no romper a quien lo pasa. */
+      bankAccountId?: string
       companyData: {
         name: string
         logo: string
@@ -141,8 +112,6 @@ export const useUpdateCompany = () => {
         documentExtension: string
       }
     }) => {
-      await updateCompany({ id: companyId, data: companyData })
-
       const bankChanged =
         !originalBankAccount ||
         originalBankAccount.bankCode !== bankAccountData.bankCode ||
@@ -153,9 +122,12 @@ export const useUpdateCompany = () => {
         originalBankAccount.documentType !== bankAccountData.documentType ||
         originalBankAccount.documentExtension !== bankAccountData.documentExtension
 
-      if (bankChanged) {
-        await updateBankAccount({ bankAccountId, data: bankAccountData })
-      }
+      // `/api/bank-accounts/:id` ya no existe: la cuenta se manda dentro del PATCH de la empresa.
+      // Si la empresa todavía no tiene cuenta, el backend la crea con estos mismos campos.
+      await updateCompany({
+        id: companyId,
+        data: bankChanged ? { ...companyData, bankAccount: bankAccountData } : companyData
+      })
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['companies'] })

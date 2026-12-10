@@ -47,6 +47,7 @@ const AddBuses = () => {
   const [activeStep, setActiveStep] = useState(0)
   const [name, setName] = useState('')
   const [plaque, setPlaque] = useState('')
+  const [plaqueError, setPlaqueError] = useState<string | null>(null)
   const [brand, setBrand] = useState('')
   const [model, setModel] = useState('')
   const [owner, setOwner] = useState('')
@@ -373,7 +374,19 @@ const AddBuses = () => {
       router.push('/buses/list')
     } catch (error: any) {
       console.error('Error al guardar bus:', error)
-      showError(error?.response?.data?.message || 'Error al guardar el bus')
+
+      const message = String(error?.response?.data?.message || '')
+
+      // Placa repetida: el aviso va en el campo, en el primer paso
+      if (error?.response?.status === 409 && /placa/i.test(message)) {
+        setPlaqueError('Ya existe un bus activo con esta placa')
+        setActiveStep(0)
+        showError('Ya existe un bus activo con esta placa. Revisa el campo Placa.')
+
+        return
+      }
+
+      showError(message || 'Error al guardar el bus')
     }
   }
 
@@ -407,7 +420,11 @@ const AddBuses = () => {
           name={name}
           setName={setName}
           plaque={plaque}
-          setPlaque={setPlaque}
+          setPlaque={value => {
+            setPlaqueError(null)
+            setPlaque(value)
+          }}
+          plaqueError={plaqueError}
           brand={brand}
           setBrand={setBrand}
           model={model}
