@@ -2,7 +2,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/libs/axios'
 import type { Travel, TravelsFilters, CompanyWithDebt, TravelsPaginatedResponse } from '@/types/api/deposits'
-import type { ProcessTransactionResponse, VerifyTransactionResponse } from '@/types/api/transactions'
+import type {
+  AuthorizeTransactionResponse,
+  DiscardTransactionRequest,
+  DiscardTransactionResponse,
+  ProcessTransactionResponse,
+  VerifyTransactionResponse
+} from '@/types/api/transactions'
 
 // API Functions
 const fetchTravelsForAdmin = async (filters: TravelsFilters): Promise<Travel[]> => {
@@ -50,6 +56,27 @@ const fetchTravelsForAdmin = async (filters: TravelsFilters): Promise<Travel[]> 
 
 const processTransaction = async (travelId: number): Promise<ProcessTransactionResponse> => {
   const response = await api.post<ProcessTransactionResponse>(`/api/transactions/process/${travelId}`)
+
+  return response.data
+}
+
+/** Reintenta autorizar un lote que quedó creado en el banco sin autorizar (PROCESSED). */
+const authorizeTransaction = async (transactionId: string): Promise<AuthorizeTransactionResponse> => {
+  const response = await api.post<AuthorizeTransactionResponse>(`/api/transactions/authorize/${transactionId}`)
+
+  return response.data
+}
+
+/** Descarta un pago trabado para liberar el viaje. Pide 2FA activo, contraseña y motivo. */
+const discardTransaction = async ({
+  transactionId,
+  currentPassword,
+  reason
+}: DiscardTransactionRequest): Promise<DiscardTransactionResponse> => {
+  const response = await api.post<DiscardTransactionResponse>(`/api/transactions/${transactionId}/discard`, {
+    currentPassword,
+    reason
+  })
 
   return response.data
 }
@@ -106,6 +133,32 @@ export const useVerifyTransaction = () => {
   })
 }
 
+export const useAuthorizeTransaction = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (transactionId: string) => authorizeTransaction(transactionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['travels-admin'] })
+      queryClient.invalidateQueries({ queryKey: ['transaction-companies'] })
+      queryClient.invalidateQueries({ queryKey: ['transaction-travels'] })
+    }
+  })
+}
+
+export const useDiscardTransaction = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: discardTransaction,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['travels-admin'] })
+      queryClient.invalidateQueries({ queryKey: ['transaction-companies'] })
+      queryClient.invalidateQueries({ queryKey: ['transaction-travels'] })
+    }
+  })
+}
+
 // New API Functions for transactions endpoints
 const fetchTransactionCompanies = async (): Promise<CompanyWithDebt[]> => {
   const response = await api.get<CompanyWithDebt[]>('/api/transactions/companies')
@@ -121,6 +174,8 @@ const fetchTransactionTravels = async (filters: TravelsFilters): Promise<Travels
   if (filters.isPaid !== undefined) queryParams.append('isPaid', filters.isPaid.toString())
   if (filters.startDate) queryParams.append('startDate', filters.startDate)
   if (filters.endDate) queryParams.append('endDate', filters.endDate)
+  if (filters.depositStartDate) queryParams.append('depositStartDate', filters.depositStartDate)
+  if (filters.depositEndDate) queryParams.append('depositEndDate', filters.depositEndDate)
   if (filters.origin_placeId) queryParams.append('origin_placeId', filters.origin_placeId.toString())
   if (filters.destination_placeId) queryParams.append('destination_placeId', filters.destination_placeId.toString())
   if (filters.page) queryParams.append('page', filters.page.toString())

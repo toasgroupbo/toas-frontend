@@ -83,6 +83,9 @@ export interface CommissionsFilters {
   endDate?: string
   search?: string
   companyId?: number
+
+  /** Estado actual de la empresa: habilitada o deshabilitada. Sin el filtro, todas. */
+  companyEnabled?: boolean
   page?: number
   limit?: number
 }
@@ -101,7 +104,13 @@ export interface GenerateCommissionsResponse {
 
 export interface CommissionsTotals {
   total_commission_app?: string
+
+  /** Mismo valor que total_platform; se mantiene por compatibilidad. */
   total_commission_company: string
+  total_platform?: string
+
+  /** total_commission_app − total_platform. Puede ser negativo. */
+  total_balance?: string
 }
 
 export interface CommissionsMeta {
@@ -118,4 +127,47 @@ export interface CommissionsResponse {
   data: Commission[]
   meta: CommissionsMeta
   totals: CommissionsTotals
+}
+
+/** Fila del reporte de comisiones agrupado por empresa. */
+export interface CommissionByCompany {
+  companyId: number
+  companyName: string
+  companyLogo: string
+  companyEnabled: boolean
+
+  /** Tarifa actual de la empresa por ticket app. Es informativa. */
+  commission_platform_rate: string
+  tickets_app_count: number
+  commission_app_total: string
+  total_platform: string
+
+  /** commission_app_total − total_platform. Puede ser negativo. */
+  total_balance: string
+}
+
+export interface CommissionsByCompanyFilters {
+  companyEnabled?: boolean
+  companyId?: number
+
+  /** Estado de las salidas: vigentes o cerradas. Sin el filtro, las dos. */
+  travelStatus?: 'active' | 'closed'
+  startDate?: string
+  endDate?: string
+  search?: string
+  page?: number
+  limit?: number
+}
+
+export interface CommissionsByCompanyResponse {
+  data: CommissionByCompany[]
+  meta: CommissionsMeta
+  totals: {
+    total_commission_app: string
+    total_platform: string
+    total_balance: string
+  }
+
+  /** Hora del servidor (UTC, ISO). */
+  generatedAt: string
 }

@@ -11,7 +11,8 @@ import {
   Typography,
   Divider,
   Chip,
-  Grid
+  Grid,
+  Alert
 } from '@mui/material'
 
 import type { Travel } from '@/types/api/deposits'
@@ -196,6 +197,26 @@ const PaymentDetailsDialog = ({ open, onClose, travel }: PaymentDetailsDialogPro
             )}
           </Grid>
         </Box>
+
+        {/* Lo que informó el banco sobre el pago, o el motivo si alguien lo descartó */}
+        {transaction.discardReason && (
+          <Alert severity='warning' sx={{ mb: 2 }} icon={<i className='tabler-ban' />}>
+            <Typography variant='subtitle2'>Pago descartado</Typography>
+            <Typography variant='body2'>{transaction.discardReason}</Typography>
+            {transaction.discardedAt && (
+              <Typography variant='caption' color='text.secondary'>
+                {formatDateToBolivia(transaction.discardedAt)}
+              </Typography>
+            )}
+          </Alert>
+        )}
+
+        {!transaction.discardReason && transaction.errorMessage && (
+          <Alert severity='error' sx={{ mb: 2 }} icon={<i className='tabler-alert-circle' />}>
+            <Typography variant='subtitle2'>El banco informó un problema</Typography>
+            <Typography variant='body2'>{transaction.errorMessage}</Typography>
+          </Alert>
+        )}
 
         {transaction.completedAt && (
           <Box

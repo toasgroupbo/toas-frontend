@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { useForm, Controller } from 'react-hook-form'
 import Dialog from '@mui/material/Dialog'
@@ -45,8 +45,14 @@ const RouteFormDialog = ({
   isEditMode = false,
   isLoading = false
 }: RouteFormDialogProps) => {
-  const { data: offices, isLoading: officesLoading } = useOffices()
+  const { data: allOffices, isLoading: officesLoading } = useOffices()
   const [newStop, setNewStop] = useState('')
+
+  // El backend solo acepta oficinas habilitadas de la empresa
+  const offices = useMemo(
+    () => (allOffices || []).filter(office => office.enabled !== false && !office.deletedAt),
+    [allOffices]
+  )
 
   const {
     control,

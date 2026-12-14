@@ -53,6 +53,11 @@ const verticalMenuData = (): VerticalMenuDataType[] => [
     icon: 'tabler-chart-line',
     href: '/reportes/comisiones'
   },
+  {
+    label: 'Reporte de Comisiones Empresa',
+    icon: 'tabler-building-bank',
+    href: '/reportes/comisiones-empresa'
+  },
 
   /* {
     label: 'Reporte de Usuarios',
@@ -66,6 +71,15 @@ const verticalMenuData = (): VerticalMenuDataType[] => [
     permission: {
       resource: 'CUSTOMER',
       action: 'READ'
+    }
+  },
+  {
+    label: 'Finanzas',
+    icon: 'tabler-cash-banknote',
+    href: '/reportes/finanzas',
+    permission: {
+      resource: 'REPORT',
+      action: 'READ_ADMIN'
     }
   },
 
@@ -119,6 +133,15 @@ const verticalMenuData = (): VerticalMenuDataType[] => [
     icon: 'tabler-cash',
     href: '/cajeros/list'
   },
+  {
+    label: 'Ventas',
+    icon: 'tabler-receipt',
+    href: '/reportes/ventas',
+    permission: {
+      resource: 'REPORT',
+      action: 'READ_COMPANY'
+    }
+  },
 
   //OPERACIONES
 
@@ -152,6 +175,11 @@ const verticalMenuData = (): VerticalMenuDataType[] => [
     label: 'Configuraciones y términos de uso',
     icon: 'tabler-file-text',
     href: '/terminos'
+  },
+  {
+    label: 'Configuración App',
+    icon: 'tabler-settings',
+    href: '/configuracion-app'
   }
 ]
 

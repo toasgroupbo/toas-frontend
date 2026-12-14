@@ -65,7 +65,9 @@ export interface UpdateOwnerDto {
   name: string
   ci: string
   phone: string
-  bankAccount: {
+
+  /** Solo se manda si cambió: el backend pide 2FA y contraseña cuando viene. */
+  bankAccount?: {
     bankCode: string
     account: string
     titularName: string

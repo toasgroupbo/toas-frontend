@@ -1,3 +1,5 @@
+import type { TransactionStatus } from './transactions'
+
 export interface BankAccount {
   id: number
   bankCode: string
@@ -107,7 +109,7 @@ export interface BeneficiarySnapshot {
 export interface TravelTransaction {
   id: number
   transactionId: string
-  status: 'AUTHORIZED' | 'COMPLETED' | 'FAILED' | 'IN_PROGRESS'
+  status: TransactionStatus
   processResponse?: {
     Code: string
     Message: string
@@ -124,6 +126,10 @@ export interface TravelTransaction {
   batchDetailResponse?: TransactionBatchDetailResponse
   bankErrors?: any
   errorMessage?: string | null
+
+  /** Se llenan cuando alguien descarta el pago a mano. */
+  discardedAt?: string | null
+  discardReason?: string | null
   travelsSnapshot?: Array<{
     line: number
     amount: number
@@ -173,6 +179,10 @@ export interface TravelsFilters {
   isPaid?: boolean
   startDate?: string
   endDate?: string
+
+  /** Fecha en que se pagó el depósito (paidAt). Solo trae viajes ya pagados. */
+  depositStartDate?: string
+  depositEndDate?: string
   origin_placeId?: number
   destination_placeId?: number
   page?: number

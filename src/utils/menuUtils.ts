@@ -34,10 +34,13 @@ export const filterMenuByRole = (
           'REPORTES GLOBALES',
           'Reporte de Depósitos',
           'Reporte de Comisiones por Salidas',
+          'Reporte de Comisiones Empresa',
           'Reporte de Usuarios',
           'Usuarios de Aplicación',
+          'Finanzas',
           'CONFIGURACIÓN',
           'Configuraciones y términos de uso',
+          'Configuración App',
           'Lugares'
         ]
 
@@ -63,6 +66,7 @@ export const filterMenuByRole = (
           'REPORTES GLOBALES',
           'Reporte de Depósitos',
           'Reporte de Comisiones por Salidas',
+          'Reporte de Comisiones Empresa',
           'Reporte de Usuarios',
           'Usuarios de Aplicación'
         ]
@@ -98,6 +102,7 @@ export const filterMenuByRole = (
         const empresaMenus = [
           'GESTIÓN DE EMPRESA',
           'Reporte de Comisiones por Salidas',
+          'Ventas',
           'Buses',
           'Rutas',
           'Dueños',
@@ -148,6 +153,16 @@ export const filterMenuByRole = (
       // Caso especial: Viajes usa TRAVEL con permiso READ
       if (item.label === 'Viajes') {
         return hasPermission(userPermissions, 'TRAVEL', 'READ')
+      }
+
+      // Finanzas usa el recurso REPORT (no COMPANY)
+      if (item.label === 'Finanzas') {
+        return hasPermission(userPermissions, 'REPORT', 'READ_ADMIN')
+      }
+
+      // Ventas por cajero usa REPORT + READ_COMPANY
+      if (item.label === 'Ventas') {
+        return hasPermission(userPermissions, 'REPORT', 'READ_COMPANY')
       }
 
       if (item.isSection) {

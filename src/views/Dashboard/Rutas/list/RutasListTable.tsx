@@ -144,7 +144,25 @@ const RoutesTable = () => {
       handleCloseFormDialog()
     } catch (error: any) {
       console.error('Error al guardar ruta:', error)
-      showError(error?.response?.data?.message || 'Error al guardar la ruta')
+
+      const message = String(error?.response?.data?.message || '')
+
+      // La ruta ya tiene viajes: cambiarle las oficinas cambiaría los viajes viejos
+      if (error?.response?.status === 409 && /already has travels/i.test(message)) {
+        showError(
+          'Esta ruta ya tiene viajes, por eso no se le pueden cambiar las oficinas. Crea una ruta nueva con el origen y destino que necesitas.'
+        )
+
+        return
+      }
+
+      if (/office not found or disabled/i.test(message)) {
+        showError('La oficina elegida no existe, está deshabilitada o no es de tu empresa.')
+
+        return
+      }
+
+      showError(message || 'Error al guardar la ruta')
     }
   }
 

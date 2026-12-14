@@ -43,10 +43,16 @@ interface AssignPassengersDialogProps {
   isCancelling?: boolean
 }
 
+/** Hoy en Bolivia, en formato YYYY-MM-DD: tope del selector de fecha de nacimiento. */
+const todayInBolivia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' })
+
 export interface SeatAssignment {
   seatId: number
   passengerName: string
   passengerCI: string
+
+  /** Obligatoria desde el cambio del backend: YYYY-MM-DD y no futura. */
+  passengerBirthDate: string
 }
 
 const AssignPassengersDialog = ({
@@ -74,6 +80,7 @@ const AssignPassengersDialog = ({
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [newPassengerName, setNewPassengerName] = useState('')
   const [newPassengerCI, setNewPassengerCI] = useState('')
+  const [newPassengerBirthDate, setNewPassengerBirthDate] = useState('')
   const [duplicateCIError, setDuplicateCIError] = useState<string | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [foundPassenger, setFoundPassenger] = useState<Passenger | null>(null)
@@ -85,6 +92,7 @@ const AssignPassengersDialog = ({
   const [timeRemaining, setTimeRemaining] = useState<number>(0)
   const [isExpired, setIsExpired] = useState(false)
   const [qrError, setQrError] = useState<string | null>(null)
+  const [assignError, setAssignError] = useState<string | null>(null)
 
   // Estados para QR
   const [qrImage, setQrImage] = useState<string | null>(null)
@@ -247,6 +255,7 @@ const AssignPassengersDialog = ({
       setShowCreateForm(false)
       setNewPassengerName('')
       setNewPassengerCI('')
+      setNewPassengerBirthDate('')
       setDuplicateCIError(null)
       setSearchError(null)
       setEditingSeat(null)
@@ -304,15 +313,25 @@ const AssignPassengersDialog = ({
   }
 
   const handleSelectPassenger = (passenger: Passenger) => {
-    if (selectedSeat) {
-      setAssignments(prev => ({
-        ...prev,
-        [selectedSeat]: passenger
-      }))
-      setOpenSelectModal(false)
-      setSelectedSeat(null)
-      setSearchCI('')
+    if (!selectedSeat) return
+
+    // Los pasajeros cargados antes del cambio no tienen fecha de nacimiento y ahora es obligatoria
+    if (!passenger.birthDate) {
+      setNewPassengerName(passenger.fullName)
+      setNewPassengerCI(passenger.ci)
+      setNewPassengerBirthDate('')
+      setShowCreateForm(true)
+
+      return
     }
+
+    setAssignments(prev => ({
+      ...prev,
+      [selectedSeat]: passenger
+    }))
+    setOpenSelectModal(false)
+    setSelectedSeat(null)
+    setSearchCI('')
   }
 
   const handleRemoveAssignment = (seatNumber: string) => {
@@ -359,13 +378,14 @@ const AssignPassengersDialog = ({
   }
 
   const handleCreatePassenger = () => {
-    if (!newPassengerName.trim() || !newPassengerCI.trim()) return
+    if (!newPassengerName.trim() || !newPassengerCI.trim() || !newPassengerBirthDate) return
 
     const newPassenger: Passenger = {
       id: -1,
       fullName: newPassengerName.trim(),
       ci: newPassengerCI.trim(),
-      customerId: customerId || 0
+      customerId: customerId || 0,
+      birthDate: newPassengerBirthDate
     }
 
     if (selectedSeat) {
@@ -377,6 +397,7 @@ const AssignPassengersDialog = ({
 
     setNewPassengerName('')
     setNewPassengerCI('')
+    setNewPassengerBirthDate('')
     setShowCreateForm(false)
     setOpenSelectModal(false)
     setSelectedSeat(null)
@@ -392,7 +413,8 @@ const AssignPassengersDialog = ({
       .map(seat => ({
         seatId: seat.id || Number(seat.seatNumber),
         passengerName: assignments[seat.seatNumber]!.fullName,
-        passengerCI: assignments[seat.seatNumber]!.ci
+        passengerCI: assignments[seat.seatNumber]!.ci,
+        passengerBirthDate: assignments[seat.seatNumber]!.birthDate || ''
       }))
   }, [ticket, assignments])
 
@@ -404,12 +426,18 @@ const AssignPassengersDialog = ({
       try {
         await onAssignPassengers(getSeatAssignments())
         setPassengersAssigned(true)
-      } catch (error) {
+      } catch (error: any) {
         console.error('Error assigning passengers:', error)
+
+        const raw = error?.response?.data?.message
+
+        setAssignError(Array.isArray(raw) ? raw.join('. ') : raw || 'No se pudieron asignar los pasajeros')
         setIsAssigning(false)
 
         return
       }
+
+      setAssignError(null)
 
       setIsAssigning(false)
     }
@@ -576,6 +604,12 @@ const AssignPassengersDialog = ({
 
         <DialogContent>
           <Stack spacing={3}>
+            {assignError && (
+              <Alert severity='error' icon={<i className='tabler-alert-circle' />} onClose={() => setAssignError(null)}>
+                <Typography variant='body2'>{assignError}</Typography>
+              </Alert>
+            )}
+
             {/* Error al generar el QR (se puede reintentar) */}
             {qrError && !isExpired && (
               <Alert severity='error' icon={<i className='tabler-alert-circle' />} onClose={() => setQrError(null)}>
@@ -925,7 +959,7 @@ const AssignPassengersDialog = ({
             {showCreateForm ? (
               <Box>
                 <Typography variant='subtitle2' fontWeight={600} sx={{ mb: 2 }}>
-                  Crear Nuevo Pasajero
+                  Datos del Pasajero
                 </Typography>
                 <Stack spacing={2}>
                   {duplicateCIError && (
@@ -951,12 +985,24 @@ const AssignPassengersDialog = ({
                     size='small'
                     error={!!duplicateCIError}
                   />
+                  <CustomTextField
+                    type='date'
+                    label='Fecha de Nacimiento'
+                    value={newPassengerBirthDate}
+                    onChange={e => setNewPassengerBirthDate(e.target.value)}
+                    fullWidth
+                    size='small'
+                    required
+                    InputLabelProps={{ shrink: true }}
+                    inputProps={{ max: todayInBolivia }}
+                    helperText='Obligatoria. No puede ser una fecha futura.'
+                  />
                   <Box display='flex' flexDirection={{ xs: 'column', sm: 'row' }} gap={2}>
                     <Button
                       variant='contained'
                       color='primary'
                       onClick={handleCreatePassenger}
-                      disabled={!newPassengerName.trim() || !newPassengerCI.trim()}
+                      disabled={!newPassengerName.trim() || !newPassengerCI.trim() || !newPassengerBirthDate}
                       startIcon={<i className='tabler-check' />}
                       fullWidth
                     >
@@ -1081,6 +1127,15 @@ const AssignPassengersDialog = ({
                             <Typography variant='body2' color='text.secondary'>
                               CI: {foundPassenger.ci}
                             </Typography>
+                            {foundPassenger.birthDate ? (
+                              <Typography variant='caption' color='text.secondary'>
+                                Nacimiento: {foundPassenger.birthDate}
+                              </Typography>
+                            ) : (
+                              <Typography variant='caption' color='warning.main'>
+                                Falta la fecha de nacimiento
+                              </Typography>
+                            )}
                           </Box>
                         </Box>
                         <Button

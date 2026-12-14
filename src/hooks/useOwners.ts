@@ -75,12 +75,16 @@ const updateOwner = async ({
   id,
   data,
   userId,
-  newPassword
+  newPassword,
+  currentPassword
 }: {
   id: string
   data: UpdateOwnerDto
   userId?: number
   newPassword?: string
+
+  /** Contraseña de quien edita. Obligatoria si se manda bankAccount o una contraseña nueva. */
+  currentPassword?: string
 }): Promise<Owner> => {
   const actingAsCompany = localStorage.getItem('acting_as_company')
   let url = `/api/owners/${id}`
@@ -95,11 +99,14 @@ const updateOwner = async ({
     }
   }
 
-  const response = await api.patch<Owner>(url, data)
+  // Cambiar la cuenta bancaria pide 2FA activo y la contraseña de quien edita
+  const body = data.bankAccount ? { ...data, currentPassword } : data
+
+  const response = await api.patch<Owner>(url, body)
 
   // Si hay nueva contraseña, actualizar con PUT /api/users/{userId}
   if (newPassword && newPassword.trim() !== '' && userId) {
-    await api.put(`/api/users/${userId}`, { password: newPassword })
+    await api.put(`/api/users/${userId}`, { password: newPassword, currentPassword })
   }
 
   return response.data

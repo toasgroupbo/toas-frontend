@@ -9,6 +9,7 @@ import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Alert from '@mui/material/Alert'
 import MenuItem from '@mui/material/MenuItem'
+import Tooltip from '@mui/material/Tooltip'
 import { Pagination } from '@mui/material'
 import Avatar from '@mui/material/Avatar'
 import classnames from 'classnames'
@@ -22,6 +23,8 @@ import tableStyles from '@core/styles/table.module.css'
 import CommissionsChartModal from '@/views/Dashboard/comisiones/components/CommissionsChartModal'
 import DebouncedInput from '@/views/Dashboard/Tickets/sold/components/DebouncedInput'
 import { useAuth } from '@/contexts/AuthContext'
+import { useCompanies } from '@/hooks/useCompanies'
+import { downloadCommissionsReportPdf } from '@/views/Dashboard/comisiones/utils/commissionsReportPdf'
 
 const getTodayDate = () => new Date().toISOString().split('T')[0]
 
@@ -118,6 +121,18 @@ const VentasTable = () => {
     return () => clearTimeout(timeout)
   }, [endDateInput])
 
+  const [companyStatusFilter, setCompanyStatusFilter] = useState<string>('all')
+  const [companyFilter, setCompanyFilter] = useState<string>('all')
+  const [isDownloading, setIsDownloading] = useState(false)
+
+  const companyEnabledParam = companyStatusFilter === 'all' ? undefined : companyStatusFilter === 'true'
+
+  // Lista de empresas para el desplegable, según el estado elegido
+  const { data: companiesForFilter } = useCompanies(
+    companyStatusFilter === 'all' ? 'all' : companyStatusFilter === 'true',
+    !isCompanyMode
+  )
+
   const generateMutation = useGenerateCommissions()
   const [generateMessage, setGenerateMessage] = useState<string | null>(null)
 
@@ -136,20 +151,61 @@ const VentasTable = () => {
       limit: pageSize,
       startDate: startDate || undefined,
       endDate: endDate || undefined,
-      search: searchQuery || undefined
+      search: searchQuery || undefined,
+      companyId: companyFilter !== 'all' ? Number(companyFilter) : undefined,
+      companyEnabled: companyEnabledParam
     }),
-    [currentPage, pageSize, startDate, endDate, searchQuery]
+    [currentPage, pageSize, startDate, endDate, searchQuery, companyFilter, companyEnabledParam]
   )
 
   const { data: commissionsResponse, isLoading, error } = useCommissions(queryParams)
+
+  // Misma consulta sin paginar, solo cuando se descarga el PDF
+  const { refetch: refetchAll } = useCommissions({ ...queryParams, page: 1, limit: 500 }, { enabled: false })
 
   const commissions = commissionsResponse?.data || []
   const meta = commissionsResponse?.meta
   const totals = commissionsResponse?.totals
 
   const totalCommissionApp = parseFloat(totals?.total_commission_app || '0')
-  const totalPlatform = parseFloat(totals?.total_commission_company || '0')
-  const totalSaldo = totalCommissionApp - totalPlatform
+  const totalPlatform = parseFloat(totals?.total_platform ?? totals?.total_commission_company ?? '0')
+
+  const totalSaldo =
+    totals?.total_balance !== undefined ? parseFloat(totals.total_balance) : totalCommissionApp - totalPlatform
+
+  const handleDownloadPdf = async () => {
+    setIsDownloading(true)
+
+    try {
+      // El PDF lleva todo el filtro, no solo la página que se está viendo
+      const full = await refetchAll()
+      const rows = full.data?.data || commissions
+      const rowTotals = full.data?.totals || totals
+
+      const selectedCompany = (companiesForFilter || []).find(company => String(company.id) === companyFilter)
+
+      const companyStatusLabel =
+        companyStatusFilter === 'all' ? '' : companyStatusFilter === 'true' ? 'Habilitadas' : 'Deshabilitadas'
+
+      await downloadCommissionsReportPdf({
+        commissions: rows,
+        totals: rowTotals,
+        isCompanyMode,
+        filters: {
+          startDate,
+          endDate,
+          search: searchQuery,
+          companyName: selectedCompany?.name,
+          companyStatus: companyStatusLabel
+        }
+      })
+    } catch (error) {
+      console.error('Error al generar el PDF:', error)
+      setGenerateMessage('No se pudo generar el PDF')
+    } finally {
+      setIsDownloading(false)
+    }
+  }
 
   const columns = useMemo<ColumnDef<Commission, any>[]>(() => {
     const baseColumns: ColumnDef<Commission, any>[] = [
@@ -326,6 +382,44 @@ const VentasTable = () => {
         <div className='flex flex-wrap gap-4 px-6 pb-4 items-center justify-between'>
           <div className='flex flex-wrap gap-4 items-center'>
             {!isCompanyMode && (
+              <CustomTextField
+                select
+                label='Estado empresa'
+                value={companyStatusFilter}
+                onChange={e => {
+                  setCompanyStatusFilter(e.target.value)
+                  setCompanyFilter('all')
+                  setCurrentPage(1)
+                }}
+                sx={{ minWidth: 150 }}
+              >
+                <MenuItem value='all'>Todas</MenuItem>
+                <MenuItem value='true'>Habilitadas</MenuItem>
+                <MenuItem value='false'>Deshabilitadas</MenuItem>
+              </CustomTextField>
+            )}
+
+            {!isCompanyMode && (
+              <CustomTextField
+                select
+                label='Empresa'
+                value={companyFilter}
+                onChange={e => {
+                  setCompanyFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
+                sx={{ minWidth: 180 }}
+              >
+                <MenuItem value='all'>Todas</MenuItem>
+                {(companiesForFilter || []).map(company => (
+                  <MenuItem key={company.id} value={String(company.id)}>
+                    {company.name}
+                  </MenuItem>
+                ))}
+              </CustomTextField>
+            )}
+
+            {!isCompanyMode && (
               <DebouncedInput
                 placeholder='Buscar empresa...'
                 value={searchQuery}
@@ -392,6 +486,22 @@ const VentasTable = () => {
                 Generar comisiones
               </Button>
             )}
+
+            <Tooltip title='Descarga el reporte con los filtros aplicados (hasta 500 filas)'>
+              <span>
+                <Button
+                  variant='outlined'
+                  color='primary'
+                  startIcon={
+                    isDownloading ? <CircularProgress size={16} color='inherit' /> : <i className='tabler-download' />
+                  }
+                  onClick={handleDownloadPdf}
+                  disabled={isDownloading || isLoading}
+                >
+                  {isDownloading ? 'Generando...' : 'Descargar PDF'}
+                </Button>
+              </span>
+            </Tooltip>
           </div>
 
           <div className='flex items-center gap-4'>

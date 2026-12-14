@@ -17,8 +17,25 @@ import {
   Divider
 } from '@mui/material'
 
-import { useProcessTransaction, useVerifyTransaction } from '@/hooks/useDeposits'
+import CustomTextField from '@core/components/mui/TextField'
+import {
+  useAuthorizeTransaction,
+  useDiscardTransaction,
+  useProcessTransaction,
+  useVerifyTransaction
+} from '@/hooks/useDeposits'
 import type { Travel } from '@/types/api/deposits'
+import type { PaymentErrorData } from '@/types/api/transactions'
+
+/** Saca el mensaje real del backend; sin esto se veía "Request failed with status code 400". */
+const getErrorData = (err: any): PaymentErrorData => err?.response?.data || {}
+
+const getErrorMessage = (err: any, fallback: string): string => {
+  const data = getErrorData(err)
+  const message = Array.isArray(data.message) ? data.message.join('. ') : data.message
+
+  return message || fallback
+}
 
 interface TransactionDialogProps {
   open: boolean
@@ -26,7 +43,18 @@ interface TransactionDialogProps {
   travel: Travel
 }
 
-type DialogMode = 'confirm-process' | 'confirm-verify' | 'loading' | 'error' | 'success' | 'inprogress' | 'failed'
+type DialogMode =
+  | 'confirm-process'
+  | 'confirm-verify'
+  | 'loading'
+  | 'error'
+  | 'success'
+  | 'inprogress'
+  | 'failed'
+  | 'authorize-pending'
+  | 'unknown-result'
+  | 'discard'
+  | 'discarded'
 
 const getBankName = (bankCode: string) => {
   const banks: { [key: string]: string } = {
@@ -85,18 +113,40 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
   const [error, setError] = useState<string | null>(null)
   const [isVerifyMode, setIsVerifyMode] = useState(false)
 
+  // Transacción trabada sobre la que se puede reintentar la autorización o descartar
+  const [stuckTransactionId, setStuckTransactionId] = useState<number | string | null>(null)
+  const [discardReason, setDiscardReason] = useState('')
+  const [discardPassword, setDiscardPassword] = useState('')
+  const [discardError, setDiscardError] = useState<string | null>(null)
+  const [discardResult, setDiscardResult] = useState<{ travelReleased: boolean } | null>(null)
+
   const processTransaction = useProcessTransaction()
   const verifyTransaction = useVerifyTransaction()
+  const authorizeTransaction = useAuthorizeTransaction()
+  const discardTransaction = useDiscardTransaction()
 
   useEffect(() => {
     if (open && travel) {
       setError(null)
+      setDiscardReason('')
+      setDiscardPassword('')
+      setDiscardError(null)
+      setDiscardResult(null)
+      setStuckTransactionId(travel.transaction?.id ?? null)
 
       // Determine mode based on transaction status
       if (travel.transaction) {
         const status = travel.transaction.status
+        const bankDidNotAnswer = /^Unknown bank result:/i.test(travel.transaction.errorMessage || '')
 
-        if (status === 'AUTHORIZED' || status === 'IN_PROGRESS') {
+        if (status === 'PROCESSED') {
+          // El lote se creó en el banco pero no se autorizó: se puede reintentar
+          setIsVerifyMode(false)
+          setMode('authorize-pending')
+        } else if (status === 'PENDING' && bankDidNotAnswer) {
+          setIsVerifyMode(false)
+          setMode('unknown-result')
+        } else if (status === 'AUTHORIZED' || status === 'IN_PROGRESS') {
           setIsVerifyMode(true)
           setMode('confirm-verify')
         } else if (status === 'FAILED') {
@@ -131,9 +181,115 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
       } else {
         setMode('success')
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al procesar la transacción')
+    } catch (err: any) {
+      const data = getErrorData(err)
+
+      if (data.transactionId) {
+        setStuckTransactionId(data.transactionId)
+      }
+
+      // El lote se creó pero el banco rechazó la autorización: se puede reintentar
+      if (data.error === 'PAYMENT_AUTHORIZATION_FAILED') {
+        setError(getErrorMessage(err, 'El banco rechazó la autorización del pago.'))
+        setMode('authorize-pending')
+
+        return
+      }
+
+      // El banco no contestó: el pago pudo haberse creado igual
+      if (data.error === 'PAYMENT_RESULT_UNKNOWN') {
+        setError(getErrorMessage(err, 'El banco no respondió.'))
+        setMode('unknown-result')
+
+        return
+      }
+
+      // Ya hay un pago en curso o hecho para este viaje
+      if (data.error === 'PAYMENT_IN_PROGRESS') {
+        setError(getErrorMessage(err, 'Este viaje ya tiene un pago en curso.'))
+        setMode(data.transactionStatus === 'PROCESSED' ? 'authorize-pending' : 'unknown-result')
+
+        return
+      }
+
+      setError(getErrorMessage(err, 'Error al procesar la transacción'))
       setMode('error')
+    }
+  }
+
+  const handleAuthorizeTransaction = async () => {
+    if (!stuckTransactionId) return
+
+    try {
+      setMode('loading')
+      setError(null)
+
+      const response = await authorizeTransaction.mutateAsync(String(stuckTransactionId))
+
+      if (response.status === 'IN_PROGRESS') {
+        setMode('inprogress')
+      } else {
+        setMode('success')
+      }
+    } catch (err: any) {
+      const data = getErrorData(err)
+
+      // 404: la transacción ya no está pendiente de autorizar
+      if (err?.response?.status === 404) {
+        setError('Este pago ya no está pendiente de autorización. Cierra y vuelve a abrir el listado.')
+        setMode('error')
+
+        return
+      }
+
+      setError(getErrorMessage(err, 'El banco volvió a rechazar la autorización.'))
+      setMode(data.error === 'PAYMENT_AUTHORIZATION_FAILED' ? 'authorize-pending' : 'error')
+    }
+  }
+
+  const handleDiscardTransaction = async () => {
+    if (!stuckTransactionId) return
+
+    if (!discardReason.trim()) {
+      setDiscardError('Escribe el motivo del descarte')
+
+      return
+    }
+
+    if (!discardPassword.trim()) {
+      setDiscardError('Ingresa tu contraseña')
+
+      return
+    }
+
+    setDiscardError(null)
+
+    try {
+      const response = await discardTransaction.mutateAsync({
+        transactionId: stuckTransactionId,
+        currentPassword: discardPassword,
+        reason: discardReason.trim()
+      })
+
+      setDiscardResult({ travelReleased: response.travelReleased })
+      setDiscardPassword('')
+      setMode('discarded')
+    } catch (err: any) {
+      const data = getErrorData(err)
+
+      if (err?.response?.status === 403 && data.error === 'TWO_FACTOR_REQUIRED') {
+        setDiscardError('Para descartar un pago necesitas activar la verificación en dos pasos desde tu perfil')
+
+        return
+      }
+
+      if (err?.response?.status === 400 && data.error === 'INVALID_PASSWORD') {
+        setDiscardError('La contraseña no es correcta')
+
+        return
+      }
+
+      setDiscardError(getErrorMessage(err, 'No se pudo descartar el pago'))
     }
   }
 
@@ -158,8 +314,8 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
       } else {
         setMode('success')
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al verificar la transacción')
+    } catch (err: any) {
+      setError(getErrorMessage(err, 'Error al verificar la transacción'))
       setMode('error')
     }
   }
@@ -172,13 +328,22 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
     }
   }
 
+  const canClose = mode !== 'loading'
+  const isDiscarding = discardTransaction.isPending
+
+  const stuckModes: DialogMode[] = ['authorize-pending', 'unknown-result', 'discard', 'discarded']
+
+  const dialogTitle = stuckModes.includes(mode)
+    ? 'Pago trabado'
+    : isVerifyMode
+      ? 'Verificar Transacción'
+      : 'Procesar Transacción'
+
   const formatCurrency = (value: string | number) => {
     const num = typeof value === 'string' ? parseFloat(value) : value
 
     return `Bs. ${num.toFixed(2)}`
   }
-
-  const canClose = mode !== 'loading'
 
   return (
     <Dialog
@@ -192,7 +357,7 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
         <Box display='flex' alignItems='center' gap={2}>
           <i className='tabler-cash' style={{ fontSize: '24px' }} />
           <Box>
-            <Typography variant='h6'>{isVerifyMode ? 'Verificar Transacción' : 'Procesar Transacción'}</Typography>
+            <Typography variant='h6'>{dialogTitle}</Typography>
             <Typography variant='body2' color='text.secondary'>
               Bus: {travel.bus.plaque} - {travel.bus.name}
             </Typography>
@@ -394,6 +559,105 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
           </Box>
         )}
 
+        {/* Pago creado en el banco pero sin autorizar */}
+        {mode === 'authorize-pending' && (
+          <Box py={3}>
+            <Alert severity='warning' icon={<i className='tabler-alert-triangle' />} sx={{ mb: 3 }}>
+              <Typography variant='subtitle2'>El pago quedó pendiente de autorización en el banco</Typography>
+              <Typography variant='body2'>
+                El lote se creó pero no se autorizó, así que el dinero todavía no salió. Puedes reintentar la
+                autorización. Si el banco lo sigue rechazando, revisa el lote en Cismart y descarta el pago.
+              </Typography>
+            </Alert>
+
+            {error && (
+              <Alert severity='error' sx={{ mb: 2 }}>
+                <Typography variant='body2'>{error}</Typography>
+              </Alert>
+            )}
+
+            <Typography variant='caption' color='text.secondary'>
+              Transacción #{stuckTransactionId} · Bus {travel.bus.plaque} · {travel.owner?.name || '—'}
+            </Typography>
+          </Box>
+        )}
+
+        {/* El banco no respondió: el pago pudo haberse creado igual */}
+        {mode === 'unknown-result' && (
+          <Box py={3}>
+            <Alert severity='error' icon={<i className='tabler-alert-triangle' />} sx={{ mb: 3 }}>
+              <Typography variant='subtitle2'>El banco no respondió</Typography>
+              <Typography variant='body2'>
+                El pago <strong>pudo haberse creado igual</strong>. Revisa en Cismart antes de hacer nada: si el
+                lote existe, recházalo allá y recién entonces descarta el pago acá. Descartar un pago que el banco
+                termina pagando hace que el dueño cobre dos veces.
+              </Typography>
+            </Alert>
+
+            {error && (
+              <Alert severity='warning' sx={{ mb: 2 }}>
+                <Typography variant='body2'>{error}</Typography>
+              </Alert>
+            )}
+
+            <Typography variant='caption' color='text.secondary'>
+              Transacción #{stuckTransactionId} · Bus {travel.bus.plaque} · {travel.owner?.name || '—'}
+            </Typography>
+          </Box>
+        )}
+
+        {/* Formulario para descartar */}
+        {mode === 'discard' && (
+          <Box py={3}>
+            <Alert severity='warning' icon={<i className='tabler-alert-triangle' />} sx={{ mb: 3 }}>
+              <Typography variant='subtitle2'>¿Confirmaste en Cismart que el pago no se hizo?</Typography>
+              <Typography variant='body2'>
+                Al descartarlo, el viaje vuelve a figurar como no pagado y se puede volver a pagar. Si el banco igual
+                termina pagando, el dueño cobra dos veces.
+              </Typography>
+            </Alert>
+
+            <CustomTextField
+              fullWidth
+              label='Motivo del descarte'
+              placeholder='Ej: Lote rechazado en Cismart, cuenta del owner cerrada'
+              value={discardReason}
+              onChange={e => setDiscardReason(e.target.value.slice(0, 500))}
+              multiline
+              rows={2}
+              sx={{ mb: 3 }}
+              helperText={`${discardReason.length}/500 · Queda guardado en el pago`}
+              disabled={isDiscarding}
+            />
+
+            <CustomTextField
+              fullWidth
+              type='password'
+              label='Tu contraseña'
+              placeholder='••••••••'
+              value={discardPassword}
+              onChange={e => setDiscardPassword(e.target.value)}
+              error={!!discardError}
+              helperText={discardError || 'También necesitas tener activa la verificación en dos pasos'}
+              disabled={isDiscarding}
+            />
+          </Box>
+        )}
+
+        {/* Pago descartado */}
+        {mode === 'discarded' && (
+          <Box py={3}>
+            <Alert severity='success' icon={<i className='tabler-circle-check' />}>
+              <Typography variant='subtitle2'>Pago descartado</Typography>
+              <Typography variant='body2'>
+                {discardResult?.travelReleased
+                  ? 'El viaje volvió a figurar como no pagado y se puede volver a pagar.'
+                  : 'El viaje ya figuraba como no pagado y ahora se puede volver a pagar.'}
+              </Typography>
+            </Alert>
+          </Box>
+        )}
+
         {/* Failed Mode */}
         {mode === 'failed' && (
           <Box py={3}>
@@ -456,6 +720,62 @@ const TransactionDialog = ({ open, onClose, travel }: TransactionDialogProps) =>
         {mode === 'failed' && (
           <Button onClick={onClose} variant='contained' color='primary'>
             Cerrar
+          </Button>
+        )}
+
+        {mode === 'authorize-pending' && (
+          <>
+            <Button onClick={onClose} variant='outlined' color='secondary'>
+              Cerrar
+            </Button>
+            <Button onClick={() => setMode('discard')} variant='outlined' color='error'>
+              Descartar pago
+            </Button>
+            <Button onClick={handleAuthorizeTransaction} variant='contained' color='primary'>
+              Reintentar autorización
+            </Button>
+          </>
+        )}
+
+        {mode === 'unknown-result' && (
+          <>
+            <Button onClick={onClose} variant='outlined' color='secondary'>
+              Cerrar
+            </Button>
+            <Button onClick={() => setMode('discard')} variant='contained' color='error'>
+              Descartar pago
+            </Button>
+          </>
+        )}
+
+        {mode === 'discard' && (
+          <>
+            <Button
+              onClick={() => {
+                setDiscardError(null)
+                setMode(travel.transaction?.status === 'PROCESSED' ? 'authorize-pending' : 'unknown-result')
+              }}
+              variant='outlined'
+              color='secondary'
+              disabled={isDiscarding}
+            >
+              Volver
+            </Button>
+            <Button
+              onClick={handleDiscardTransaction}
+              variant='contained'
+              color='error'
+              disabled={isDiscarding || !discardReason.trim() || !discardPassword.trim()}
+              startIcon={isDiscarding ? <CircularProgress size={16} color='inherit' /> : undefined}
+            >
+              {isDiscarding ? 'Descartando...' : 'Confirmar descarte'}
+            </Button>
+          </>
+        )}
+
+        {mode === 'discarded' && (
+          <Button onClick={onClose} variant='contained' color='primary'>
+            Entendido
           </Button>
         )}
       </DialogActions>

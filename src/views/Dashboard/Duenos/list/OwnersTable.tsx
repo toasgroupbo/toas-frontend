@@ -36,16 +36,25 @@ import CustomTextField from '@core/components/mui/TextField'
 import tableStyles from '@core/styles/table.module.css'
 import { useOwners, useCreateOwner, useUpdateOwner, useDeleteOwner } from '@/hooks/useOwners'
 import { useReset2FA } from '@/hooks/useTwoFactor'
-import type { Owner, CreateOwnerDto } from '@/types/api/owners'
+import type { Owner, CreateOwnerDto, UpdateOwnerDto } from '@/types/api/owners'
 import { BANCOS_OPTIONS } from '@/types/api/company'
 import OwnerDialog from '@/views/Dashboard/Duenos/components/OwnerDialog'
 import DeleteOwnerDialog from '@/views/Dashboard/Duenos/components/DeleteOwnerDialog'
 import Reset2FADialog from '@/components/dialogs/Reset2FADialog'
+import PasswordConfirmDialog from '@/components/dialogs/PasswordConfirmDialog'
 import { useSnackbar } from '@/contexts/SnackbarContext'
 import { usePermissions } from '@/hooks/usePermissions'
 
 type OwnerWithActionsType = Owner & {
   actions?: string
+}
+
+/** Edición de dueño en espera de que el admin confirme con su contraseña. */
+type PendingOwnerUpdate = {
+  ownerId: string
+  userId?: number
+  data: UpdateOwnerDto
+  newPassword?: string
 }
 
 const fuzzyFilter: FilterFn<any> = (row, columnId, value, addMeta) => {
@@ -97,6 +106,9 @@ const OwnersTable = () => {
   const [reset2FADialogOpen, setReset2FADialogOpen] = useState(false)
   const [selectedOwner, setSelectedOwner] = useState<Owner | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [passwordConfirmOpen, setPasswordConfirmOpen] = useState(false)
+  const [pendingUpdate, setPendingUpdate] = useState<PendingOwnerUpdate | null>(null)
+  const [isConfirming, setIsConfirming] = useState(false)
 
   const enabledParam: boolean | 'all' = enabledFilter === 'all' ? 'all' : enabledFilter === 'true'
 
@@ -158,27 +170,89 @@ const OwnersTable = () => {
   }) => {
     if (!selectedOwner) return
 
+    const original = selectedOwner.bankAccount
+    const bank = data.bankAccount
+
+    const bankChanged =
+      !original ||
+      (Object.keys(bank) as Array<keyof typeof bank>).some(key => String(bank[key]) !== String((original as any)[key]))
+
+    const needsPassword = bankChanged || !!data.newPassword?.trim()
+
+    const update: PendingOwnerUpdate = {
+      ownerId: selectedOwner.id,
+      userId: selectedOwner.users[0]?.id,
+      data: {
+        name: data.name,
+        ci: data.ci,
+        phone: data.phone,
+
+        // La cuenta solo viaja si cambió: así editar el teléfono no pide contraseña
+        ...(bankChanged ? { bankAccount: bank } : {})
+      },
+      newPassword: data.newPassword
+    }
+
+    // Cambiar la cuenta bancaria o la contraseña del dueño pide confirmar con la tuya
+    if (needsPassword) {
+      setPendingUpdate(update)
+      setUpdateDialogOpen(false)
+      setPasswordConfirmOpen(true)
+
+      return
+    }
+
+    await runOwnerUpdate(update)
+  }
+
+  const runOwnerUpdate = async (update: PendingOwnerUpdate, currentPassword?: string) => {
     try {
       await updateMutation.mutateAsync({
-        id: selectedOwner.id,
-        data: {
-          name: data.name,
-          ci: data.ci,
-          phone: data.phone,
-          bankAccount: data.bankAccount
-        },
-        userId: selectedOwner.users[0]?.id,
-        newPassword: data.newPassword
+        id: update.ownerId,
+        data: update.data,
+        userId: update.userId,
+        newPassword: update.newPassword,
+        currentPassword
       })
 
       setUpdateDialogOpen(false)
+      setPasswordConfirmOpen(false)
+      setPendingUpdate(null)
       setSelectedOwner(null)
       showSuccess(
-        data.newPassword ? 'Dueño y contraseña actualizados correctamente' : 'Dueño actualizado correctamente'
+        update.newPassword ? 'Dueño y contraseña actualizados correctamente' : 'Dueño actualizado correctamente'
       )
     } catch (error: any) {
       console.error('Error al actualizar dueño:', error)
+
+      if (error?.response?.status === 403 && error?.response?.data?.error === 'TWO_FACTOR_REQUIRED') {
+        setPasswordConfirmOpen(false)
+        setPendingUpdate(null)
+        showError('Para esta acción, primero activa la verificación en dos pasos desde tu perfil')
+
+        return
+      }
+
+      if (error?.response?.status === 400 && error?.response?.data?.error === 'INVALID_PASSWORD') {
+        setPasswordError('La contraseña no es correcta')
+
+        return
+      }
+
       showError(error?.response?.data?.message || 'Error al actualizar dueño')
+    }
+  }
+
+  const handleOwnerPasswordConfirm = async (currentPassword: string) => {
+    if (!pendingUpdate) return
+
+    setIsConfirming(true)
+    setPasswordError(null)
+
+    try {
+      await runOwnerUpdate(pendingUpdate, currentPassword)
+    } finally {
+      setIsConfirming(false)
     }
   }
 
@@ -593,6 +667,20 @@ const OwnersTable = () => {
         onConfirm={handleConfirmDelete}
         owner={selectedOwner}
         isLoading={deleteMutation.isPending}
+      />
+
+      <PasswordConfirmDialog
+        open={passwordConfirmOpen}
+        onClose={() => {
+          setPasswordConfirmOpen(false)
+          setPendingUpdate(null)
+          setPasswordError(null)
+        }}
+        onConfirm={handleOwnerPasswordConfirm}
+        title='Confirmar cambios'
+        description='Estás cambiando la cuenta bancaria o la contraseña del dueño. Ingresa tu contraseña para confirmar.'
+        isLoading={isConfirming}
+        error={passwordError}
       />
 
       <Reset2FADialog

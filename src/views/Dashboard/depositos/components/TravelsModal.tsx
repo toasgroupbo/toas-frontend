@@ -114,11 +114,28 @@ const getBankName = (bankCode: string) => {
   return banks[bankCode] || bankCode || 'N/A'
 }
 
+/**
+ * Un pago queda trabado cuando el lote se creó en el banco pero no se autorizó (PROCESSED),
+ * o cuando el banco no contestó (PENDING con "Unknown bank result"). El viaje figura no pagado
+ * pero no se puede volver a pagar hasta destrabarlo.
+ */
+const isStuckPayment = (travel: Travel): boolean => {
+  const transaction = travel.transaction
+
+  if (!transaction || travel.isPaid) return false
+
+  if (transaction.status === 'PROCESSED') return true
+
+  return transaction.status === 'PENDING' && /^Unknown bank result:/i.test(transaction.errorMessage || '')
+}
+
 const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
   const [pageSize, setPageSize] = useState(10)
   const [currentPage, setCurrentPage] = useState(1)
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
+  const [depositStartDate, setDepositStartDate] = useState<string>('')
+  const [depositEndDate, setDepositEndDate] = useState<string>('')
   const [isPaidFilter, setIsPaidFilter] = useState<string>('pending')
   const [originPlaceId, setOriginPlaceId] = useState<string>('all')
   const [destinationPlaceId, setDestinationPlaceId] = useState<string>('all')
@@ -141,7 +158,7 @@ const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
     }
 
     setCurrentPage(1)
-  }, [isPaidFilter, startDate, endDate, originPlaceId, destinationPlaceId, pageSize])
+  }, [isPaidFilter, startDate, endDate, depositStartDate, depositEndDate, originPlaceId, destinationPlaceId, pageSize])
 
   const filters = useMemo(() => {
     return {
@@ -150,12 +167,25 @@ const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
       isPaid: isPaidFilter === 'all' ? undefined : isPaidFilter === 'paid',
       startDate: startDate || undefined,
       endDate: endDate || undefined,
+      depositStartDate: depositStartDate || undefined,
+      depositEndDate: depositEndDate || undefined,
       origin_placeId: originPlaceId && originPlaceId !== 'all' ? Number(originPlaceId) : undefined,
       destination_placeId: destinationPlaceId && destinationPlaceId !== 'all' ? Number(destinationPlaceId) : undefined,
       page: currentPage,
       limit: pageSize
     }
-  }, [company.id, isPaidFilter, startDate, endDate, originPlaceId, destinationPlaceId, currentPage, pageSize])
+  }, [
+    company.id,
+    isPaidFilter,
+    startDate,
+    endDate,
+    depositStartDate,
+    depositEndDate,
+    originPlaceId,
+    destinationPlaceId,
+    currentPage,
+    pageSize
+  ])
 
   const { data: travels, isLoading, error, meta } = useTransactionTravels(filters)
 
@@ -245,7 +275,11 @@ const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
           const transactionStatus = row.original.transaction?.status
 
           if (!isPaid) {
-            return <Chip label='No' color='error' size='small' />
+            return isStuckPayment(row.original) ? (
+              <Chip label='Trabado' color='warning' size='small' />
+            ) : (
+              <Chip label='No' color='error' size='small' />
+            )
           }
 
           if (isPaid && transactionStatus === 'COMPLETED') {
@@ -318,14 +352,16 @@ const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
           const transactionStatus = row.original.transaction?.status
 
           if (!isPaid) {
+            const stuck = isStuckPayment(row.original)
+
             return (
               <Button
                 variant='contained'
                 size='small'
-                color='primary'
+                color={stuck ? 'warning' : 'primary'}
                 onClick={() => handleOpenTransactionDialog(row.original)}
               >
-                Realizar Pago
+                {stuck ? 'Destrabar pago' : 'Realizar Pago'}
               </Button>
             )
           }
@@ -445,7 +481,7 @@ const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
                 <CustomTextField
                   type='date'
                   fullWidth
-                  label='Fecha Inicio'
+                  label='Fecha Inicio Viaje'
                   value={startDate}
                   onChange={e => setStartDate(e.target.value)}
                   InputLabelProps={{ shrink: true }}
@@ -456,9 +492,32 @@ const TravelsModal = ({ open, onClose, company }: TravelsModalProps) => {
                 <CustomTextField
                   type='date'
                   fullWidth
-                  label='Fecha Fin'
+                  label='Fecha Fin Viaje'
                   value={endDate}
                   onChange={e => setEndDate(e.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6} md={3}>
+                <CustomTextField
+                  type='date'
+                  fullWidth
+                  label='Fecha Inicio Depósito'
+                  value={depositStartDate}
+                  onChange={e => setDepositStartDate(e.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  helperText={isPaidFilter === 'pending' ? 'Solo aplica a viajes pagados' : undefined}
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6} md={3}>
+                <CustomTextField
+                  type='date'
+                  fullWidth
+                  label='Fecha Fin Depósito'
+                  value={depositEndDate}
+                  onChange={e => setDepositEndDate(e.target.value)}
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>

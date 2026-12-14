@@ -11,6 +11,7 @@ export interface Office {
   name: string | null
   address: string | null
   place: Place
+  enabled?: boolean
   createdAt?: string
   deletedAt?: string | null
   company?: {

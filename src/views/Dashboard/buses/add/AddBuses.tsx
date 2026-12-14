@@ -375,7 +375,16 @@ const AddBuses = () => {
     } catch (error: any) {
       console.error('Error al guardar bus:', error)
 
-      const message = String(error?.response?.data?.message || '')
+      const raw = error?.response?.data?.message
+      const message = Array.isArray(raw) ? raw.join(' · ') : String(raw || '')
+
+      // El plano de asientos devuelve la lista de problemas en message
+      if (error?.response?.data?.error === 'INVALID_BUS_LAYOUT') {
+        setActiveStep(1)
+        showError(`Revisa el plano de asientos: ${message}`)
+
+        return
+      }
 
       // Placa repetida: el aviso va en el campo, en el primer paso
       if (error?.response?.status === 409 && /placa/i.test(message)) {

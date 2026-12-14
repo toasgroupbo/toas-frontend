@@ -54,6 +54,7 @@ const FULL_PERMISSIONS: PermissionType[] = ['CREATE', 'READ', 'UPDATE', 'DELETE'
 
 const RoleDialog = ({ open, onClose, onSubmit, isLoading, existingRoles = [], role }: RoleDialogProps) => {
   const [selectedPermissions, setSelectedPermissions] = useState<Partial<Record<ResourceType, PermissionType[]>>>({})
+  const [permissionsError, setPermissionsError] = useState<string | null>(null)
   const isEditMode = !!role
 
   const {
@@ -274,9 +275,14 @@ const RoleDialog = ({ open, onClose, onSubmit, isLoading, existingRoles = [], ro
       permissions = permissions.filter(p => !HIDDEN_COMPANY_RESOURCES.includes(p.resourse as ResourceType))
     }
 
+    // Sin permisos el rol queda sin acceso: antes el formulario no hacía nada y no avisaba
     if (permissions.length === 0) {
+      setPermissionsError('Selecciona al menos un permiso para el rol')
+
       return
     }
+
+    setPermissionsError(null)
 
     const formattedData: CreateRoleDto = {
       name: data.name.trim(),
@@ -337,6 +343,12 @@ const RoleDialog = ({ open, onClose, onSubmit, isLoading, existingRoles = [], ro
                   {totalSelectedPermissions} permisos seleccionados
                 </Typography>
               </Box>
+
+              {permissionsError && (
+                <Alert severity='error' sx={{ mb: 2 }} onClose={() => setPermissionsError(null)}>
+                  {permissionsError}
+                </Alert>
+              )}
 
               {totalSelectedPermissions === 0 && (
                 <Alert severity='info' sx={{ mb: 2 }}>

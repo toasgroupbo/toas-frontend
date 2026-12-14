@@ -9,6 +9,9 @@ export interface Passenger {
   fullName: string
   ci: string
   customerId: number
+
+  /** `null` en los pasajeros cargados antes de que la fecha fuera obligatoria. */
+  birthDate?: string | null
 }
 
 export interface CreatePassengerDto {
@@ -22,6 +25,9 @@ export interface PassengerAssignment {
   passenger: {
     name: string
     ci: string
+
+    /** Obligatoria, formato YYYY-MM-DD y no puede ser futura. */
+    birthDate: string
   }
 }
 

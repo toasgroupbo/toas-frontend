@@ -51,8 +51,22 @@ const fetchRouteById = async (id: string): Promise<Route> => {
 }
 
 const createRoute = async (data: CreateRouteDto): Promise<Route> => {
-  // POST no lleva companyId según tu especificación
-  const response = await api.post<Route>('/api/routes', data)
+  // El super admin actuando como empresa tiene que mandar companyId: si no, el backend
+  // responde 403 "The company could not be determined."
+  const actingAsCompany = localStorage.getItem('acting_as_company')
+  let url = '/api/routes'
+
+  if (actingAsCompany) {
+    try {
+      const company = JSON.parse(actingAsCompany)
+
+      url = `/api/routes?companyId=${company.id}`
+    } catch (error) {
+      console.error('Error parsing acting_as_company:', error)
+    }
+  }
+
+  const response = await api.post<Route>(url, data)
 
   return response.data
 }

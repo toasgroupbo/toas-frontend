@@ -35,7 +35,9 @@ const ROUTE_RESOURCE_MAP: Record<string, { resource: string; permission: string 
   '/arqueo/list': { resource: 'TICKET', permission: 'READ' },
   '/salidas/list': { resource: 'TRAVEL', permission: 'READ' },
   '/oficinas/list': { resource: 'OFFICE', permission: 'READ' },
-  '/viajes/list': { resource: 'TRAVEL', permission: 'READ' }
+  '/viajes/list': { resource: 'TRAVEL', permission: 'READ' },
+  '/reportes/finanzas': { resource: 'REPORT', permission: 'READ_ADMIN' },
+  '/reportes/ventas': { resource: 'REPORT', permission: 'READ_COMPANY' }
 }
 
 const COMPANY_ROUTES = [
@@ -156,7 +158,11 @@ const hasPermissionForRoute = (
   return false
 }
 
-const ProtectedRoute = ({ children, publicRoutes = ['/login', '/', '/forgot-password', '/reset-password'] }: ProtectedRouteProps) => {
+// '/ticket/' lleva la barra final a propósito: si no, también abriría '/tickets/list' sin sesión
+const ProtectedRoute = ({
+  children,
+  publicRoutes = ['/login', '/', '/forgot-password', '/reset-password', '/ticket/']
+}: ProtectedRouteProps) => {
   const {
     isAuthenticated,
     isLoading,

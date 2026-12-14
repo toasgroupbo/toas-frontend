@@ -150,7 +150,11 @@ const CellComponent: React.FC<CellComponentProps> = ({ seat, rowIndex, colIndex,
             type='text'
             fullWidth
             value={editedNumber}
-            onChange={e => setEditedNumber(e.target.value)}
+
+            // El backend acepta hasta 3 caracteres: más largo rompe la creación de viajes
+            onChange={e => setEditedNumber(e.target.value.slice(0, 3))}
+            inputProps={{ maxLength: 3 }}
+            helperText='Máximo 3 caracteres'
             onKeyPress={e => {
               if (e.key === 'Enter') {
                 handleSaveNumber()

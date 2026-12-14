@@ -672,7 +672,8 @@ const TravelsForSale = () => {
         seatId: a.seatId,
         passenger: {
           name: a.passengerName,
-          ci: a.passengerCI
+          ci: a.passengerCI,
+          birthDate: a.passengerBirthDate
         }
       }))
     })
